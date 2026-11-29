@@ -175,6 +175,7 @@ function shortDate(iso) {
 
 const STYLE = `
 :host { display:block; }
+.mount { display:block; }
 .root { container-type:inline-size; font-family:var(--kp-font); color:var(--kp-text); }
 .root.app {
   --kp-bg:#12141a; --kp-card:#1c1f28; --kp-card2:#242836; --kp-line:#2a2f3c;
@@ -317,6 +318,25 @@ button ha-icon { --mdc-icon-size:18px; }
 .lu .row.amber ha-icon { color:var(--kp-amber); }
 .lu .row .sub2 { color:var(--kp-mut); font-size:12px; }
 `;
+
+// Minimal DOM diff: keeps unchanged nodes (and thus layout and scroll position) alive.
+function morph(target, source) {
+  const olds = Array.from(target.childNodes);
+  const news = Array.from(source.childNodes);
+  news.forEach((n, i) => {
+    const o = olds[i];
+    if (!o) return target.appendChild(n);
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) return target.replaceChild(n, o);
+    if (o.nodeType !== 1) {
+      if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+      return;
+    }
+    for (const a of Array.from(o.attributes)) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+    for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+    morph(o, n);
+  });
+  for (let i = news.length; i < olds.length; i++) olds[i].remove();
+}
 
 class KickpilotCard extends HTMLElement {
   constructor() {
@@ -533,12 +553,11 @@ class KickpilotCard extends HTMLElement {
     if (!this._hass) return;
     const design = this._config.design || this._attr("automation", "design", "app");
     if (!this._ids?.budget) {
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="root ${design === "ha" ? "ha" : "app"}"><div class="card">
-        <div class="h">Kickpilot</div><p class="empty">Keine Kickbase-Integration gefunden. Richte sie unter Einstellungen → Geräte &amp; Dienste ein.</p></div></div>`;
+      this._paint(`<div class="root ${design === "ha" ? "ha" : "app"}"><div class="card">
+        <div class="h">Kickpilot</div><p class="empty">Keine Kickbase-Integration gefunden. Richte sie unter Einstellungen → Geräte &amp; Dienste ein.</p></div></div>`);
       return;
     }
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-      <div class="root ${design === "ha" ? "ha" : "app"}"><div class="wrap">
+    this._paint(`<div class="root ${design === "ha" ? "ha" : "app"}"><div class="wrap">
         ${this._header()}
         <div class="grid">
           ${this._hero()}
@@ -558,7 +577,22 @@ class KickpilotCard extends HTMLElement {
       </div>
       ${this._dialog()}
       ${this._toast ? `<div class="toast ${this._toast.err ? "err" : ""}">${esc(this._toast.text)}</div>` : ""}
-      </div>`;
+      </div>`);
+  }
+
+  // Updates the DOM in place instead of replacing it: a full innerHTML swap made the
+  // page jump back to the top on phones while scrolling (layout rebuilt every update).
+  _paint(html) {
+    if (html === this._html) return;
+    this._html = html;
+    const sr = this.shadowRoot;
+    if (!this._mount) {
+      sr.innerHTML = `<style>${STYLE}</style><div class="mount"></div>`;
+      this._mount = sr.querySelector(".mount");
+    }
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    morph(this._mount, tpl.content);
   }
 
   _header() {
