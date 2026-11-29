@@ -47,7 +47,9 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   5 Spieltage (`hp` gespielt, `p` Punkte); `mdst`, `ht` noch unklar.
 - Rangliste `/ranking` → `us[]`: `sp` Saisonpunkte, `spl` Platz, `mdp`/`mdpl` Spieltagspunkte/-platz, `tv` Teamwert,
   `lp` = Spieler-IDs der aktuellen Startelf des Managers.
-- Marktliste hat KEIN `ap` – Ø-Punkte und `ph` nur über `/players/{id}` (HA cached 6 h). `ph[0]` = aktueller
+- Marktliste hat KEIN `ap` – Ø-Punkte und `ph` nur über `/players/{id}` (HA cached 6 h). Dort auch `smc` Startelf-Einsätze,
+  `ismc` Einsätze, `smdc` Spieltage bisher, `plpt` = "Ligainsider" (Quelle der Kickbase-Prognose); `sl`/`hnl` sind KEINE
+  Startelf-Prognose (fast immer true). `/v4/base/predictions/teams/1` → `plpims` war am 29.11.2026 leer. `ph[0]` = aktueller
   Spieltag (geprüft: eigene `mdp` = Summe der `ph[0]` der Startelf).
 - Tabelle: `cp` = Punkte, `cpl` = Platz (Swift nutzte früher fälschlich `cp`).
 - Vereinsnamen: `/v4/competitions/1/table` → `it[]` mit `tid`, `tn` (Kurzname, z. B. „M'gladbach“).
@@ -107,7 +109,8 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   bzw. Dialog), auch bei Vollautomatik; zählt nicht zum Freitags-Verkaufslimit. Option `injury_warn`.
 
 ## Punkteprognose, Verstärkungen, Verkaufssignale (`planner.py` ↔ `AutoTransfer.swift`, 1:1)
-- Prognose = (½ `ap` + ½ Ø der gespielten der letzten 4 abgeschlossenen Spieltage) × Einsatzquote × Gegner
+- Prognose = (½ `ap` + ½ Ø der gespielten der letzten 4 abgeschlossenen Spieltage) × Einsatzquote (½ gespielt/4 + ½ Startelfquote `smc`/`smdc` aus `/players/{id}`, auch für den
+  eigenen Kader, 6 h gecacht; fehlt `smc` → nur gespielt/4) × Gegner
   (Platz 1 −20 % … Platz 18 +20 %) × Heim 1,05 / Auswärts 0,95; angeschlagen ×0,5, sonst nicht fit = 0.
 - Verstärkung: Marktspieler (Ablauf heute, fit) mit Prognose ≥ schwächster Starter gleicher Position + 20;
   Gebot = `recommended_bid`, gleiche Budget-/Kader-/Vereinsregeln. IMMER mit Bestätigung (Art `verstaerkung`).

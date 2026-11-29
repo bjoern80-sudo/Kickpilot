@@ -614,19 +614,30 @@ struct InjuryAlert: Identifiable, Hashable {
 
 // MARK: - Points forecast
 // Same as forecast_points in planner.py. Transparent rule of thumb: half season average,
-// half form of the last 4 matchdays, scaled by how often the player actually played, the
-// opponent's table position and home advantage.
+// half form of the last 4 matchdays, scaled by how often the player played (half recent
+// appearances, half season starting-XI rate), the opponent's table position and home advantage.
 
 /// Points history: `ap` and `ph` (last 5 matchdays, NEWEST first; nil = not played).
+/// `smc` starts / `smdc` matchdays so far only come from /players/{id}, not from /lineup.
 struct PlayerForm: Hashable, Sendable {
     let playerId: String
     let averagePoints: Double
     let recent: [Double?]
+    let starts: Int?
+    let matchdays: Int?
 
     init(json j: JSONObject, playerId: String? = nil) {
         self.playerId = playerId ?? J.str(j["i"]) ?? ""
         averagePoints = J.dbl(j["ap"]) ?? 0
         recent = J.arr(j["ph"]).map { J.bool($0["hp"]) ? (J.dbl($0["p"]) ?? 0) : nil }
+        starts = J.int(j["smc"])
+        matchdays = J.int(j["smdc"])
+    }
+
+    /// Share of this season's matchdays in the starting XI (nil if unknown).
+    var startRate: Double? {
+        guard let starts, let matchdays, matchdays > 0 else { return nil }
+        return min(1, Double(starts) / Double(matchdays))
     }
 }
 
@@ -659,13 +670,14 @@ enum PointsForecast {
         if let first = recent.first, first == nil { recent.removeFirst() }
         let window = Array(recent.prefix(ForecastRules.formWindow))
         let played = window.compactMap { $0 }
-        let share: Double, base: Double
+        var share: Double, base: Double
         if window.isEmpty {
             share = 1; base = avg
         } else {
             share = Double(played.count) / Double(window.count)
             base = played.isEmpty ? 0 : 0.5 * avg + 0.5 * played.reduce(0, +) / Double(played.count)
         }
+        if let rate = form?.startRate { share = window.isEmpty ? rate : 0.5 * share + 0.5 * rate }
         let mid = Double(ForecastRules.leagueSize + 1) / 2
         let opponent = tablePlace[fixture.opponentId].map {
             1 + ForecastRules.opponentSpread * (Double($0) - mid) / (Double(ForecastRules.leagueSize) - mid)

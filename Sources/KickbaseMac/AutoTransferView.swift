@@ -261,7 +261,7 @@ struct AutoTransferView: View {
     private var upgradeSection: some View {
         Card(title: "Verstärkungen für die Startelf",
              detail: state.forecastMatchday.map { "\($0). Spieltag" },
-             info: "Prognose: ½ Saison-Ø + ½ Ø der letzten 4 Spieltage × Einsatzquote, angepasst an den Gegner (±20 %) und Heim/Auswärts (±5 %). Vorgeschlagen werden Marktspieler mit heutigem Ablauf, die mindestens \(Int(ForecastRules.upgradeMinGain)) Punkte mehr bringen als dein schwächster Starter derselben Position.") {
+             info: "Prognose: ½ Saison-Ø + ½ Ø der letzten 4 Spieltage × Einsatzquote (½ Einsätze der letzten 4 Spieltage + ½ Startelfquote der Saison), angepasst an den Gegner (±20 %) und Heim/Auswärts (±5 %). Vorgeschlagen werden Marktspieler mit heutigem Ablauf, die mindestens \(Int(ForecastRules.upgradeMinGain)) Punkte mehr bringen als dein schwächster Starter derselben Position.") {
             VStack(alignment: .leading, spacing: 6) {
                 if state.upgrades.isEmpty {
                     Text("Kein Marktspieler mit heutigem Ablauf bringt laut Prognose mindestens \(Int(ForecastRules.upgradeMinGain)) Punkte mehr als dein schwächster Starter.")

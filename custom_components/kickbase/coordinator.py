@@ -458,10 +458,11 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         except KickbaseError as err:
             _LOGGER.debug("Aufstellung (Punkte) nicht geladen: %s", err)
             forms = {}
-        # Market players: details (`ap`, `ph`) are missing in the market list – cache 6 h.
+        # Details from /players/{id} (`ap`, `ph`, `smc`/`smdc`) for squad + market – cache 6 h.
+        # The market list has no `ap`, /lineup has no starting-XI counts.
         missing = [
             p.id
-            for p in market
+            for p in [*squad, *market]
             if p.id not in self._market_forms or now - self._market_forms[p.id][1] > FORM_MAX_AGE
         ]
         sem = asyncio.Semaphore(PARALLEL)
@@ -474,8 +475,8 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
                     _LOGGER.debug("Spielerdetails %s nicht geladen: %s", pid, err)
 
         await asyncio.gather(*(one(pid) for pid in missing))
-        on_market = {p.id for p in market}
-        self._market_forms = {k: v for k, v in self._market_forms.items() if k in on_market}
+        keep = {p.id for p in [*squad, *market]}
+        self._market_forms = {k: v for k, v in self._market_forms.items() if k in keep}
         if upcoming is None:
             return forms, {}, None
         place = {tid: pl for tid, (_, pl) in self._table.items() if pl}
@@ -487,7 +488,12 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             home = m.home_id == team_id
             return Fixture(m.away_id if home else m.home_id, home)
 
-        forecasts = {p.id: forecast_points(p, forms.get(p.id), fixture(p.team_id), place) for p in squad}
+        forecasts = {
+            p.id: forecast_points(
+                p, self._market_forms.get(p.id, (forms.get(p.id), None))[0], fixture(p.team_id), place
+            )
+            for p in squad
+        }
         for p in market:
             form = self._market_forms.get(p.id, (None, None))[0]
             forecasts[p.id] = forecast_points(p, form, fixture(p.team_id), place)

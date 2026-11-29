@@ -683,7 +683,8 @@ def injured_ids(squad: list[Player]) -> set[str]:
 # ---- points forecast ---------------------------------------------------------------
 # Same as PointsForecast in AutoTransfer.swift. Transparent rule of thumb, no machine
 # learning: half season average, half form of the last 4 matchdays, scaled by how often
-# the player actually played, the opponent's table position and home advantage.
+# the player played (half recent appearances, half season starting-XI rate `smc`/`smdc`),
+# the opponent's table position and home advantage.
 
 
 class ForecastRules:
@@ -727,6 +728,9 @@ def forecast_points(
         base = 0.5 * avg + 0.5 * (sum(played) / len(played)) if played else 0.0
     else:
         share, base = 1.0, avg
+    rate = form.start_rate if form else None
+    if rate is not None:
+        share = rate if not window else 0.5 * share + 0.5 * rate
     place = table_place.get(fixture.opponent_id)
     mid = (ForecastRules.league_size + 1) / 2
     opponent = (

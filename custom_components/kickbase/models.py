@@ -30,7 +30,12 @@ def num(value: Any) -> float | None:
     return None
 
 
-POSITIONS = {1: "TW", 2: "ABW", 3: "MIT", 4: "ST"}
+def _opt_int(value: Any) -> int | None:
+    n = None if isinstance(value, bool) else num(value)
+    return int(n) if n is not None else None
+
+
+POSITIONS ={1: "TW", 2: "ABW", 3: "MIT", 4: "ST"}
 
 
 @dataclass(frozen=True)
@@ -82,6 +87,8 @@ class PlayerForm:
     player_id: str
     average_points: float
     recent: tuple[float | None, ...]  # newest first, None = not played
+    starts: int | None = None  # `smc` starting-XI appearances (only /players/{id})
+    matchdays: int | None = None  # `smdc` matchdays so far (only /players/{id})
 
     @classmethod
     def from_json(cls, j: dict, player_id: str | None = None) -> PlayerForm:
@@ -93,7 +100,16 @@ class PlayerForm:
             player_id=player_id or text(j.get("i")) or "",
             average_points=num(j.get("ap")) or 0.0,
             recent=recent,
+            starts=_opt_int(j.get("smc")),
+            matchdays=_opt_int(j.get("smdc")),
         )
+
+    @property
+    def start_rate(self) -> float | None:
+        """Share of this season's matchdays in the starting XI (None if unknown)."""
+        if self.starts is None or not self.matchdays or self.matchdays <= 0:
+            return None
+        return min(1.0, self.starts / self.matchdays)
 
 
 @dataclass(frozen=True)
