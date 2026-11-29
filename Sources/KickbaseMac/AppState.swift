@@ -59,7 +59,8 @@ final class AppState: ObservableObject {
     @Published var bidderProfiles: [BidderProfile] = []
     @Published var autoLoading = false
     @Published var autoStatus = ""
-    private var mvHistory: [String: [MVPoint]] = [:]
+    /// Market value histories (365 days) per player, cached per session.
+    @Published private(set) var mvHistory: [String: [MVPoint]] = [:]
     /// Budget negative and Friday 20:30 deadline close.
     @Published var deadlineAlert = false
     @Published var autoRefreshEnabled = false {
@@ -226,6 +227,20 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Own squad with purchase price and gain: `/squad` has no `prc`, the manager squad
+    /// endpoint (`/managers/{me}/squad`) has both `prc` and `mvgl`.
+    var squadWithPurchase: [Player] {
+        guard let mine = managerSquads[myUserId] else { return squad }
+        let byId = Dictionary(mine.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return squad.map { p in
+            guard p.purchasePrice == nil, let m = byId[p.id] else { return p }
+            var q = p
+            q.price = m.price
+            q.gainSincePurchase = p.gainSincePurchase ?? m.gainSincePurchase
+            return q
+        }
+    }
+
     func loadAllManagerSquads() async {
         for m in managers {
             await loadManagerSquad(m.id)
@@ -379,22 +394,33 @@ final class AppState: ObservableObject {
                 isMe: m.id == myUserId,
                 transfers: inPeriod,
                 all: transfers,
-                marketValue: { self.currentMarketValue($0) }
+                marketValueAtTransfer: { self.marketValueAtTransfer($0) }
             )
         }
+    }
+
+    /// Market value on the day of the transfer (from the cached history), nil while not loaded.
+    func marketValueAtTransfer(_ t: Transfer) -> Double? {
+        guard let h = mvHistory[t.playerId], !h.isEmpty else { return nil }
+        return marketValue(in: h, at: t.date)
+    }
+
+    /// Loads the market value histories of all players bought in the loaded transfers.
+    func loadTransferHistories(for transfers: [Transfer]) async {
+        await loadHistories(transfers.filter { $0.buyerId != nil }.map(\.playerId), showStatus: false)
     }
 
     // MARK: - Transfer automation
 
     /// Market value histories (365 days), max. 4 parallel requests, cached per session.
-    private func loadHistories(_ ids: [String]) async {
+    private func loadHistories(_ ids: [String], showStatus: Bool = true) async {
         guard let api, let league = currentLeague else { return }
         let missing = Array(Set(ids)).filter { mvHistory[$0] == nil }
         var index = 0
         while index < missing.count {
             let batch = missing[index..<min(index + 4, missing.count)]
             index += 4
-            autoStatus = "Marktwertverläufe \(min(index, missing.count))/\(missing.count) …"
+            if showStatus { autoStatus = "Marktwertverläufe \(min(index, missing.count))/\(missing.count) …" }
             await withTaskGroup(of: (String, [MVPoint]).self) { group in
                 for id in batch {
                     group.addTask {

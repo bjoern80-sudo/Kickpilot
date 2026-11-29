@@ -108,8 +108,11 @@ struct ManagerTransferStats: Identifiable {
     let sales: Int
     let spent: Double
     let earned: Double
-    /// Average of (price / current market value − 1) over buys, in percent.
+    /// Average of (price / market value on the purchase day − 1) over buys, in percent.
+    /// Never against today's value: players gain value after the purchase, which made it negative.
     let avgOverpay: Double?
+    /// Buys with a known market value of the purchase day (basis of `avgOverpay`).
+    let overpaySamples: Int
     let recentBuys: [Transfer]
     let count24h: Int
     let spent24h: Double
@@ -129,7 +132,7 @@ struct ManagerTransferStats: Identifiable {
         isMe: Bool,
         transfers: [Transfer],
         all: [Transfer],
-        marketValue: (String) -> Double?
+        marketValueAtTransfer: (Transfer) -> Double?
     ) {
         id = manager.id
         name = manager.name
@@ -142,9 +145,10 @@ struct ManagerTransferStats: Identifiable {
         earned = sold.reduce(0.0) { $0 + $1.price }
 
         let ratios: [Double] = bought.compactMap { t in
-            guard let mv = marketValue(t.playerId), mv > 0 else { return nil }
+            guard let mv = marketValueAtTransfer(t), mv > 0 else { return nil }
             return (t.price / mv - 1) * 100
         }
+        overpaySamples = ratios.count
         avgOverpay = ratios.isEmpty ? nil : ratios.reduce(0, +) / Double(ratios.count)
         recentBuys = Array(bought.sorted { $0.date > $1.date }.prefix(5))
 

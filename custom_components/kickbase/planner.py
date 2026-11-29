@@ -64,11 +64,24 @@ def next_deadline(now: datetime | None = None) -> datetime:
     return candidate
 
 
+def mv_point_day(date: datetime) -> datetime:
+    """Date (UTC midnight, like `MVPoint.date`) of the history point valid at `date`.
+
+    The point of day d already holds the value of the 22:00 update on d (checked
+    29.11.2026), so before 22:00 the point of the previous day applies."""
+    local = date.astimezone(BERLIN)
+    day = datetime(local.year, local.month, local.day, tzinfo=timezone.utc)
+    if local.hour < AutoRules.market_value_update_hour:
+        day -= timedelta(days=1)
+    return day
+
+
 def market_value_at(history: list[MVPoint], date: datetime) -> float | None:
-    """Market value on a given day from a (sorted ascending) history."""
+    """Market value valid at a moment from a (sorted ascending) history."""
+    cutoff = mv_point_day(date)
     last = None
     for p in history:
-        if p.date <= date:
+        if p.date <= cutoff:
             last = p
         else:
             break

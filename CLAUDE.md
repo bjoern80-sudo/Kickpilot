@@ -24,6 +24,9 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   `mv` Marktwert, `tfhmvt` 24h-Veränderung, `p` Punkte, `ap` Ø-Punkte, `prc` Preis,
   `exs` Ablauf, `uoid` Verkäufer-User-ID, `iotm` auf Transfermarkt, `b` Budget.
 - Marktwertverlauf liefert nur mit Zeitraum 365 Daten: `{dt: Tage seit 1970, mv}`.
+  Der Punkt von Tag d enthält schon den Wert des 22-Uhr-Updates am Abend von d (geprüft 29.11.2026 per Kauf +
+  Kickbase-Verkauf am selben Tag) → zum Zeitpunkt t gilt vor 22 Uhr der Punkt des Vortags (`mvPointDay`/`mv_point_day`).
+  Aufpreis immer gegen den MW zum Kaufzeitpunkt rechnen, nie gegen den heutigen MW.
 - Activity-Feed `/v4/leagues/{lid}/activitiesFeed?start=&max=`: `t:15` = Transfer
   (`byr`/`slr`, `trp`), `t:3` = Kickbase listet Spieler, `t:32` = Auto-Verkauf MVP.
 - Activity-Feed t:15: `data.t` 1 = Kauf (`byr`), 2 = Verkauf (`slr`) – `byr`/`slr` sind
@@ -33,6 +36,7 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   Grundlage des Transfers-Bereichs (`Transfer.merge` verbindet Kauf+Verkauf zu M2M).
 - Fremder Kader `/managers/{uid}/squad`: Spieler-ID `pi`, Name `pn` (statt `i`/`n`),
   `prc` = Kaufpreis, `mvgl` = MW-Gewinn seit Kauf.
+  Eigener Kader `/squad` hat KEIN `prc` → Kaufpreis in „Mein Team“ über `/managers/{eigene ID}/squad`.
 - Spielerdetails `/v4/leagues/{lid}/players/{pid}`: Nachname `ln` (statt `n`),
   Punkte `tp` (statt `p`), dazu `mv`, `tfhmvt`, `pos`, `st`, `ap`, `oui` (Besitzer).
 - Aufstellung: eigener Kader `/squad` hat `lo` (0–10 = Startelf-Platz, fehlt = Bank); Formation = Anzahl je

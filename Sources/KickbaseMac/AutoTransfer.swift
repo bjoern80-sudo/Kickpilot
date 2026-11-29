@@ -77,9 +77,23 @@ enum AutoRules {
     }
 }
 
-/// Market value on a given day from a (sorted ascending) history.
+/// Market value valid at a moment, from a (sorted ascending) history.
+/// The history point of day d already holds the value of the 22:00 update on d
+/// (checked 29.11.2026: buy 20:19 and sale to Kickbase 20:25 on the same day –
+/// the sale price matched the point of the previous day). So before 22:00 the
+/// point of the previous day applies, from 22:00 on the point of the same day.
 func marketValue(in history: [MVPoint], at date: Date) -> Double? {
-    history.last(where: { $0.date <= date })?.value ?? history.first?.value
+    let cutoff = mvPointDay(validAt: date)
+    return history.last(where: { $0.date <= cutoff })?.value ?? history.first?.value
+}
+
+/// Date (UTC midnight, like `MVPoint.date`) of the history point valid at `date`.
+func mvPointDay(validAt date: Date) -> Date {
+    let c = AutoRules.berlin.dateComponents([.year, .month, .day, .hour], from: date)
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC") ?? .current
+    guard let day = utc.date(from: DateComponents(year: c.year, month: c.month, day: c.day)) else { return date }
+    return (c.hour ?? 0) < AutoRules.marketValueUpdateHour ? day.addingTimeInterval(-86_400) : day
 }
 
 func percentile(_ values: [Double], _ p: Double) -> Double? {

@@ -7,18 +7,26 @@ struct TransferRow: Identifiable {
     let seller: String
     let team: String
     let marketValue: Double?
+    /// Market value on the day of the transfer (nil while the history is loading).
+    let marketValueAtTransfer: Double?
 
     var id: String { transfer.id }
     var date: Date { transfer.date }
     var playerName: String { transfer.playerName }
     var price: Double { transfer.price }
     var marketValueSortKey: Double { marketValue ?? 0 }
-    /// Price as percent of the current market value.
-    var ratio: Double? {
-        guard let mv = marketValue, mv > 0 else { return nil }
-        return transfer.price / mv * 100
+    /// Premium paid above the market value of the transfer day, in percent.
+    var premium: Double? {
+        guard transfer.buyerId != nil, let mv = marketValueAtTransfer, mv > 0 else { return nil }
+        return (transfer.price / mv - 1) * 100
     }
-    var ratioSortKey: Double { ratio ?? -Double.greatestFiniteMagnitude }
+    var premiumSortKey: Double { premium ?? -Double.greatestFiniteMagnitude }
+    /// Buyer's paper gain: current market value − price (only for managers, not Kickbase).
+    var buyerGain: Double? {
+        guard transfer.buyerId != nil, let mv = marketValue else { return nil }
+        return mv - transfer.price
+    }
+    var buyerGainSortKey: Double { buyerGain ?? -Double.greatestFiniteMagnitude }
 }
 
 /// "Mitspieler beobachten": all league transfers with filters and per-manager figures.
@@ -44,7 +52,8 @@ struct TransfersView: View {
                 buyer: state.partyName(t.buyerId),
                 seller: state.partyName(t.sellerId),
                 team: state.teamName(t.teamId),
-                marketValue: state.currentMarketValue(t.playerId)
+                marketValue: state.currentMarketValue(t.playerId),
+                marketValueAtTransfer: state.marketValueAtTransfer(t)
             )
         }
         .sorted(using: sortOrder)
@@ -82,6 +91,10 @@ struct TransfersView: View {
         }
         .task(id: filteredTransfers.map(\.playerId)) {
             await state.loadPlayerInfo(for: filteredTransfers.map(\.playerId))
+        }
+        .task(id: state.transfers.filter { period.contains($0.date) }.map(\.id)) {
+            // Market value of the purchase day for "Aufpreis" (cached per session).
+            await state.loadTransferHistories(for: state.transfers.filter { period.contains($0.date) })
         }
         .sheet(item: $detailPlayer) { p in
             PlayerDetailView(player: p).environmentObject(state)
@@ -150,7 +163,7 @@ struct TransfersView: View {
             TableColumn("Ausgegeben") { s in Text(Fmt.eur(s.spent)).monospacedDigit() }
             TableColumn("Eingenommen") { s in Text(Fmt.eur(s.earned)).monospacedDigit() }
             TableColumn("Saldo") { s in TrendText(value: s.balance) }
-            TableColumn("Ø Überzahlung") { s in OverpayText(value: s.avgOverpay) }
+            TableColumn("Ø Aufpreis") { s in OverpayText(value: s.avgOverpay) }
             TableColumn("24 h") { s in Text("\(s.count24h)").monospacedDigit() }.width(40)
         }
         .contextMenu(forSelectionType: ManagerTransferStats.ID.self) { ids in
@@ -182,15 +195,20 @@ struct TransfersView: View {
                 Text(r.marketValue.map(Fmt.eur) ?? "…").monospacedDigit()
                     .foregroundColor(r.marketValue == nil ? .secondary : .primary)
             }
-            TableColumn("Preis/MW", value: \.ratioSortKey) { r in
-                if let ratio = r.ratio {
-                    Text(Fmt.pct(ratio)).monospacedDigit()
-                        .foregroundColor(ratio > 100 ? .warn : (ratio < 100 ? .gain : .primary))
+            TableColumn("Aufpreis", value: \.premiumSortKey) { r in
+                OverpayText(value: r.premium)
+                    .help("Preis gegenüber dem Marktwert am Transfertag")
+            }
+            .width(min: 60, ideal: 70)
+            TableColumn("Gewinn Käufer", value: \.buyerGainSortKey) { r in
+                if let gain = r.buyerGain {
+                    TrendText(value: gain)
+                        .help("Aktueller Marktwert − Kaufpreis (Buchgewinn des Käufers)")
                 } else {
                     Text("–").foregroundColor(.secondary)
                 }
             }
-            .width(min: 70, ideal: 80)
+            .width(min: 90, ideal: 110)
         }
         .contextMenu(forSelectionType: TransferRow.ID.self) { ids in
             if let r = row(for: ids) {
@@ -283,7 +301,7 @@ struct ManagerTransferPanel: View {
                 StatCard(title: "Eingenommen", value: Fmt.eur(stats.earned))
                 StatCard(title: "Saldo", value: Fmt.signedEur(stats.balance),
                          color: stats.balance > 0 ? .gain : (stats.balance < 0 ? .loss : nil))
-                StatCard(title: "Ø Überzahlung ggü. akt. MW",
+                StatCard(title: "Ø Aufpreis ggü. MW am Kauftag",
                          value: stats.avgOverpay.map { Fmt.pct($0, signed: true) } ?? "–",
                          color: (stats.avgOverpay ?? 0) > 0 ? .warn : nil)
                 StatCard(title: "Transfers 24 h", value: "\(stats.count24h)",

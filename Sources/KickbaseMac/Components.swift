@@ -164,6 +164,30 @@ struct PlayerTable: View {
             .width(min: 90, ideal: 110)
             TableColumn("24 h", value: \.trend24h) { p in TrendText(value: p.trend24h) }
                 .width(min: 80, ideal: 95)
+            TableColumn("Kaufpreis", value: \.purchasePriceSortKey) { p in
+                if let price = p.purchasePrice {
+                    Text(Fmt.eur(price)).monospacedDigit()
+                } else {
+                    Text("–").foregroundColor(.secondary)
+                }
+            }
+            .width(min: 90, ideal: 110)
+            TableColumn("Gewinn seit Kauf", value: \.purchaseGainSortKey) { p in
+                if let gain = p.purchaseGain {
+                    HStack(spacing: 4) {
+                        TrendText(value: gain)
+                        if let pct = p.purchaseGainPct {
+                            Text("(\(Fmt.pct(pct, signed: true)))")
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .help("Aktueller Marktwert − Kaufpreis")
+                } else {
+                    Text("–").foregroundColor(.secondary)
+                }
+            }
+            .width(min: 110, ideal: 150)
             TableColumn("Punkte", value: \.totalPoints) { p in
                 Text(Fmt.int(p.totalPoints)).monospacedDigit()
             }

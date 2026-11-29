@@ -41,9 +41,13 @@ struct TeamView: View {
                 }
                 .frame(width: 340)
                 Card(title: "Kader", detail: "\(state.squad.count) / \(AutoRules.maxSquadSize) Spieler", padding: 0) {
-                    PlayerTable(players: state.squad, sortOrder: $sortOrder) { detailPlayer = $0 }
+                    PlayerTable(players: state.squadWithPurchase, sortOrder: $sortOrder) { detailPlayer = $0 }
                         .scrollContentBackground(.hidden)
                         .fittedTableHeight(rows: state.squad.count, max: 560)
+                        .task(id: state.squad.map(\.id)) {
+                            // Purchase prices come from the manager squad endpoint.
+                            if !state.myUserId.isEmpty { await state.loadManagerSquad(state.myUserId) }
+                        }
                 }
             }
         }

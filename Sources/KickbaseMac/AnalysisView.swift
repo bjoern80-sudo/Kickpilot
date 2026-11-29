@@ -121,9 +121,9 @@ extension AnalysisView {
         if let stats = transferStats[id] {
             ManagerTransferPanel(stats: stats, periodLabel: transferPeriodLabel)
                 .task(id: id) {
-                    await state.loadPlayerInfo(
-                        for: state.transfers.filter { $0.buyerId == id }.map(\.playerId)
-                    )
+                    let bought = state.transfers.filter { $0.buyerId == id }
+                    await state.loadPlayerInfo(for: bought.map(\.playerId))
+                    await state.loadTransferHistories(for: bought)
                 }
         } else if state.transfersLoading {
             ProgressView("Lade Transfers …").controlSize(.small)

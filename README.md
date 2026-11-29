@@ -224,8 +224,8 @@ Kickpilot gibt es auch als native macOS-App. Sie eignet sich für die ausführli
 
 - **Mein Team:** Budget, Teamwert, 24-h-Marktwertänderung, sortierbare Kadertabelle
 - **Transfermarkt:** Filter, Suche, Punkte pro Mio. €, Ablaufzeiten, Gebote abgeben und zurückziehen
-- **Liga und Kader-Analyse:** alle Kader im Vergleich, Details pro Manager
-- **Transfers:** Käufe, Verkäufe und Gewinne aller Manager
+- **Liga und Kader-Analyse:** alle Kader im Vergleich, Details pro Manager mit Kaufpreis und Gewinn seit Kauf je Spieler
+- **Transfers:** Käufe, Verkäufe und Gewinne aller Manager, Aufpreis gegenüber dem Marktwert am Kauftag
 - **Automatik:** dieselben Vorschläge wie in Home Assistant, mit Backtest über 120 Tage
 - **Spielerdetails:** Marktwertverlauf der letzten 12 Monate
 

@@ -48,7 +48,7 @@ struct Player: Identifiable, Hashable, Sendable {
     let trend24h: Double
     let totalPoints: Double
     let averagePoints: Double
-    let price: Double
+    var price: Double
     let expiresAt: Date?
     let offerCount: Int
     let sellerUserId: String?
@@ -56,7 +56,7 @@ struct Player: Identifiable, Hashable, Sendable {
     /// My own open bid on this market player (`uop`), if any.
     let myOfferPrice: Double?
     /// Squad only: market value gain since purchase (`mvgl`).
-    let gainSincePurchase: Double?
+    var gainSincePurchase: Double?
     /// Own squad only (`lo`): 0–10 = slot in the starting eleven, nil = bench.
     let lineupSlot: Int?
 
@@ -157,6 +157,20 @@ struct Player: Identifiable, Hashable, Sendable {
     }
 
     var sellerSortKey: String { sellerUserId ?? "" }
+
+    /// Squad only: purchase price (`prc`), nil when unknown.
+    var purchasePrice: Double? { price > 0 ? price : nil }
+    /// Squad only: market value gain since purchase (`mvgl`, else MV − `prc`).
+    var purchaseGain: Double? {
+        if let gainSincePurchase { return gainSincePurchase }
+        return purchasePrice.map { marketValue - $0 }
+    }
+    var purchaseGainPct: Double? {
+        guard let gain = purchaseGain, let price = purchasePrice else { return nil }
+        return gain / price * 100
+    }
+    var purchasePriceSortKey: Double { purchasePrice ?? -Double.greatestFiniteMagnitude }
+    var purchaseGainSortKey: Double { purchaseGain ?? -Double.greatestFiniteMagnitude }
 }
 
 // MARK: - League, manager, team, offer
