@@ -102,6 +102,7 @@ def _buy_attrs(d: KickbaseData) -> dict[str, Any]:
             for b in plan.buys
         ],
         "uebersprungen": len(plan.skipped),
+        "nicht_beruecksichtigt": [{"name": s.player.full_name, "grund": s.reason} for s in plan.skipped],
         "warten_auf_ablauftag": sum(1 for s in plan.skipped if s.reason == "Angebot endet nicht heute"),
         "backtest_trefferquote_pct": round(plan.backtest.all.hit_rate),
         "backtest_signale": plan.backtest.all.signals,
