@@ -381,6 +381,8 @@ class BuyProposal:
     expected_gain: float
     trend: TrendEvaluation
     after_deadline: bool
+    # Not balanceable by Friday without selling the best 11: only a hint, never bid automatically.
+    over_bid_limit: bool = False
 
     @property
     def bid_over_mv_pct(self) -> float:
@@ -547,9 +549,8 @@ def make_plan(
         elif bid > global_remaining:
             pct = int(AutoRules.max_debt_share_of_team_value * 100)
             plan.skipped.append(SkippedCandidate(p, f"Über der Minus-Grenze (−{pct} % Teamwert)"))
-        elif not after_deadline and bid > remaining:
-            plan.skipped.append(SkippedCandidate(p, "Nicht bis Freitag ausgleichbar"))
         else:
+            over = not after_deadline and bid > remaining
             plan.buys.append(
                 BuyProposal(
                     player=p,
@@ -560,12 +561,13 @@ def make_plan(
                     expected_gain=float(result),
                     trend=trend,
                     after_deadline=after_deadline,
+                    over_bid_limit=over,
                 )
             )
             squad_count += 1
             per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
             global_remaining -= bid
-            if not after_deadline:
+            if not after_deadline and not over:
                 remaining -= bid
     plan.buys.sort(key=lambda b: b.expected_gain, reverse=True)
 
@@ -758,6 +760,7 @@ class UpgradeProposal:
     replaces: Player
     replaces_forecast: float
     after_deadline: bool
+    over_bid_limit: bool = False
 
     @property
     def gain(self) -> float:
@@ -781,7 +784,7 @@ def upgrade_proposals(
     far = datetime.max.replace(tzinfo=timezone.utc)
     starters = [p for p in squad if p.lineup_slot is not None]
     taken = {b.player.id for b in plan.buys}
-    remaining = plan.bid_limit - sum(b.bid for b in plan.buys if not b.after_deadline)
+    remaining = plan.bid_limit - sum(b.bid for b in plan.buys if not b.after_deadline and not b.over_bid_limit)
     global_remaining = plan.global_limit - plan.total_bids
     squad_count = len(squad) + len(plan.buys)
     per_club: dict[str, int] = {}
@@ -812,16 +815,17 @@ def upgrade_proposals(
         after_deadline = (p.expires_at or far) > plan.deadline
         if squad_count >= AutoRules.max_squad_size or per_club.get(p.team_id, 0) >= AutoRules.max_per_club:
             continue
-        if bid > global_remaining or (not after_deadline and bid > remaining):
+        if bid > global_remaining:
             continue
+        over = not after_deadline and bid > remaining
         result.append(
-            UpgradeProposal(p, bid, forecasts.get(p.id, 0.0), weakest, forecasts.get(weakest.id, 0.0), after_deadline)
+            UpgradeProposal(p, bid, forecasts.get(p.id, 0.0), weakest, forecasts.get(weakest.id, 0.0), after_deadline, over)
         )
         replaced.add(weakest.id)
         squad_count += 1
         per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
         global_remaining -= bid
-        if not after_deadline:
+        if not after_deadline and not over:
             remaining -= bid
     return result
 

@@ -99,6 +99,7 @@ def _buy_attrs(d: KickbaseData) -> dict[str, Any]:
                 "haltedauer_tage": b.trend.hold_days,
                 "endet": _iso(b.player.expires_at),
                 "nach_frist": b.after_deadline,
+                "nicht_ausgleichbar": b.over_bid_limit,
             }
             for b in plan.buys
         ],
@@ -152,6 +153,7 @@ def _upgrade_attrs(d: KickbaseData) -> dict[str, Any]:
                 "plus_punkte": round(u.gain),
                 "endet": _iso(u.player.expires_at),
                 "nach_frist": u.after_deadline,
+                "nicht_ausgleichbar": u.over_bid_limit,
             }
             for u in d.upgrades
         ],

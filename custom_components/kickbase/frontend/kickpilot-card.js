@@ -718,7 +718,7 @@ class KickpilotCard extends HTMLElement {
           .map(
             (b) => `<div class="item">${this._badge(b.position)}
             <div class="grow"><div class="name">${esc(b.name)}${this._clubTag(b.verein)}${b.nach_frist ? " ⏰" : ""}</div>
-            <div class="meta">MW ${eur(b.marktwert)} · ${esc(b.muster || "")}</div></div>
+            <div class="meta">MW ${eur(b.marktwert)} · ${esc(b.muster || "")}${b.nicht_ausgleichbar ? " · ⚠ nicht bis Freitag ausgleichbar" : ""}</div></div>
             <div class="right"><div class="name">${eur(b.gebot)}</div><div class="meta">+${PCT.format(b.aufpreis_pct)} % Aufpreis</div></div>
             <span class="pill green">+${mio(b.erwarteter_gewinn)}</span></div>`
           )
@@ -746,7 +746,7 @@ class KickpilotCard extends HTMLElement {
           .map(
             (u) => `<div class="item">${this._badge(u.position)}
             <div class="grow"><div class="name">${esc(u.name)}${this._clubTag(u.verein)}${u.nach_frist ? " ⏰" : ""}</div>
-            <div class="meta">Prognose ${NUM.format(u.prognose)} Pkt. statt ${esc(u.statt)} (${NUM.format(u.statt_prognose)})</div></div>
+            <div class="meta">Prognose ${NUM.format(u.prognose)} Pkt. statt ${esc(u.statt)} (${NUM.format(u.statt_prognose)})${u.nicht_ausgleichbar ? " · ⚠ nicht bis Freitag ausgleichbar" : ""}</div></div>
             <div class="right"><div class="name">${eur(u.gebot)}</div><div class="meta">MW ${mio(u.marktwert)}</div></div>
             <span class="pill green">+${NUM.format(u.plus_punkte)} Pkt.</span></div>`
           )

@@ -352,6 +352,8 @@ struct BuyProposal: Identifiable, Hashable {
     let trend: TrendEvaluation
     /// Auction ends after Friday 20:30 – does not count for this week's balance.
     let afterDeadline: Bool
+    /// Not balanceable by Friday without selling the best 11: only a hint, never bid automatically.
+    var overBidLimit = false
     var id: String { player.id }
     var bidOverMVPct: Double { player.marketValue > 0 ? (bid / player.marketValue - 1) * 100 : 0 }
 }
@@ -503,18 +505,18 @@ enum AutoPlanner {
                 plan.skipped.append(.init(player: p, reason: "Schon \(AutoRules.maxPerClub) Spieler dieses Vereins"))
             } else if bid > globalRemaining {
                 plan.skipped.append(.init(player: p, reason: "Über der Minus-Grenze (−\(Int(AutoRules.maxDebtShareOfTeamValue * 100)) % Teamwert)"))
-            } else if !afterDeadline && bid > remaining {
-                plan.skipped.append(.init(player: p, reason: "Nicht bis Freitag ausgleichbar"))
             } else {
+                let over = !afterDeadline && bid > remaining
                 plan.buys.append(.init(
                     player: p, bid: bid, momentumPct: momentum,
                     competitorPct: competitorPct, competitorName: competitorName,
-                    expectedGain: expectedGain, trend: trend, afterDeadline: afterDeadline
+                    expectedGain: expectedGain, trend: trend, afterDeadline: afterDeadline,
+                    overBidLimit: over
                 ))
                 squadCount += 1
                 perClub[p.teamId, default: 0] += 1
                 globalRemaining -= bid
-                if !afterDeadline { remaining -= bid }
+                if !afterDeadline && !over { remaining -= bid }
             }
         }
         plan.buys.sort { $0.expectedGain > $1.expectedGain }
@@ -704,6 +706,7 @@ struct UpgradeProposal: Identifiable, Hashable {
     let replaces: Player
     let replacesForecast: Double
     let afterDeadline: Bool
+    var overBidLimit = false
     var gain: Double { forecast - replacesForecast }
     var id: String { player.id }
 
@@ -713,7 +716,7 @@ struct UpgradeProposal: Identifiable, Hashable {
                           forecasts: [String: Double], now: Date = Date()) -> [UpgradeProposal] {
         let starters = squad.filter { $0.lineupSlot != nil }
         let taken = Set(plan.buys.map(\.player.id))
-        var remaining = plan.bidLimit - plan.buys.filter { !$0.afterDeadline }.reduce(0) { $0 + $1.bid }
+        var remaining = plan.bidLimit - plan.buys.filter { !$0.afterDeadline && !$0.overBidLimit }.reduce(0) { $0 + $1.bid }
         var globalRemaining = plan.globalLimit - plan.totalBids
         var squadCount = squad.count + plan.buys.count
         var perClub = Dictionary(grouping: squad + plan.buys.map(\.player), by: \.teamId).mapValues(\.count)
@@ -734,14 +737,15 @@ struct UpgradeProposal: Identifiable, Hashable {
             let bid = plan.recommendedBid(for: p)
             let afterDeadline = (p.expiresAt ?? .distantFuture) > plan.deadline
             guard squadCount < AutoRules.maxSquadSize, perClub[p.teamId, default: 0] < AutoRules.maxPerClub,
-                  bid <= globalRemaining, afterDeadline || bid <= remaining else { continue }
+                  bid <= globalRemaining else { continue }
+            let over = !afterDeadline && bid > remaining
             result.append(.init(player: p, bid: bid, forecast: fc(p), replaces: weakest,
-                                replacesForecast: fc(weakest), afterDeadline: afterDeadline))
+                                replacesForecast: fc(weakest), afterDeadline: afterDeadline, overBidLimit: over))
             replaced.insert(weakest.id)
             squadCount += 1
             perClub[p.teamId, default: 0] += 1
             globalRemaining -= bid
-            if !afterDeadline { remaining -= bid }
+            if !afterDeadline && !over { remaining -= bid }
         }
         return result
     }

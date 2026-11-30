@@ -81,6 +81,11 @@ Ein Spieler kommt nur dann als Kaufvorschlag in Frage, wenn alles davon zutrifft
   5 Tagen Haltedauer (mehr Luft nach oben). Die geplante Haltedauer steht im Vorschlag (`haltedauer_tage`).
 - Das Angebot läuft **heute** ab. Erst dann ist sicher genug, ob der Marktwert wie geschätzt steigt.
 
+Passt ein Gebot nicht in den Gebotsrahmen bis Freitag (Budget plus Marktwert deiner Spieler außerhalb der Top 11),
+wird es trotzdem vorgeschlagen, mit dem Hinweis **„nicht bis Freitag ausgleichbar“** (Attribut `nicht_ausgleichbar`).
+Du entscheidest selbst. Die Vollautomatik bietet solche Gebote nie, sie schickt sie dir immer zur Bestätigung.
+Die Minus-Grenze (−30 % des Teamwerts) gilt weiterhin für alle Gebote.
+
 Die Gebotshöhe richtet sich nach dem Verhalten deiner Mitspieler: Marktwert plus der Aufpreis, den der
 stärkste Konkurrent in deiner Liga üblicherweise zahlt (75-%-Perzentil), plus 1 Prozentpunkt.
 

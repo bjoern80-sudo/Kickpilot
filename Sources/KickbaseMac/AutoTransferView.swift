@@ -187,6 +187,10 @@ struct AutoTransferView: View {
                                 Badge(text: "nach Stichtag", color: .info,
                                       help: "Endet nach Freitag 20:30 Uhr – zählt erst für die nächste Woche")
                             }
+                            if b.overBidLimit {
+                                Badge(text: "nicht ausgleichbar", color: .warn,
+                                      help: "Über dem Gebotsrahmen: bis Freitag 20:30 Uhr nur ausgleichbar, wenn du Spieler deiner Top 11 verkaufst")
+                            }
                         }
                     }
                     TableColumn("Erw. Gewinn") { b in TrendText(value: b.expectedGain) }
@@ -271,7 +275,7 @@ struct AutoTransferView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(u.player.fullName) (\(u.player.positionName))").fontWeight(.semibold)
-                            Text("Prognose \(Int(u.forecast.rounded())) statt \(u.replaces.fullName) (\(Int(u.replacesForecast.rounded()))) · +\(Int(u.gain.rounded())) Pkt.")
+                            Text("Prognose \(Int(u.forecast.rounded())) statt \(u.replaces.fullName) (\(Int(u.replacesForecast.rounded()))) · +\(Int(u.gain.rounded())) Pkt.\(u.overBidLimit ? " · ⚠ nicht bis Freitag ausgleichbar" : "")")
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()

@@ -78,6 +78,9 @@ def eur(value: float) -> str:
     return f"{sign}{abs(round(value)):,} €".replace(",", ".")
 
 
+OVER_BID_LIMIT_NOTE = "  ⚠ Nicht bis Freitag ausgleichbar, ohne Spieler der Top 11 zu verkaufen"
+
+
 @dataclass
 class OrderItem:
     player_id: str
@@ -130,18 +133,25 @@ class KickbaseAutomation:
             return
         if kind == KIND_BUYS:
             await self._send_upgrades()
-            items = [OrderItem(b.player.id, b.player.full_name, b.bid) for b in plan.buys]
+            items = [
+                OrderItem(b.player.id, b.player.full_name, b.bid, OVER_BID_LIMIT_NOTE if b.over_bid_limit else "")
+                for b in plan.buys
+            ]
+            # Not balanceable by Friday without selling the best 11: never bid automatically.
+            manual_only = {b.player.id for b in plan.buys if b.over_bid_limit}
             mode = opt(self.options, OPT_MODE_BIDS)
         else:
             items = [
                 OrderItem(s.player.id, s.player.full_name, s.expected_proceeds) for s in plan.sales
             ]
             mode = opt(self.options, OPT_MODE_SALES)
+            manual_only = set()
         if not items:
             return
 
         if mode == MODE_FULL and opt(self.options, OPT_FULL_AUTO_ACK):
-            auto, rest = self._split_by_limits(kind, items)
+            auto, rest = self._split_by_limits(kind, [i for i in items if i.player_id not in manual_only])
+            rest += [i for i in items if i.player_id in manual_only]
             if auto:
                 await self.async_execute(Order(self._token(), kind, auto), source="Vollautomatik")
             if rest:
