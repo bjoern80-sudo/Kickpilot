@@ -140,8 +140,8 @@
       "squad_size": {
         "name": "Squad"
       },
-      "bid_limit": {
-        "name": "Bid limit until Friday"
+      "headroom": {
+        "name": "Headroom until debt limit"
       },
       "buy_proposals": {
         "name": "Buy proposals"

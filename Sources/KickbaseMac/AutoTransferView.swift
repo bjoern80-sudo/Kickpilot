@@ -110,8 +110,6 @@ struct AutoTransferView: View {
             HStack(spacing: Theme.gap) {
                 StatCard(title: "Budget", value: Fmt.eur(state.budget), color: state.budget < 0 ? .loss : nil,
                          icon: "eurosign.circle")
-                StatCard(title: "Gebotsrahmen bis Freitag", value: Fmt.eur(plan?.bidLimit ?? 0), icon: "hand.raised")
-                    .help("Budget minus offene Gebote plus der Marktwert aller Spieler außerhalb deiner Top \(AutoRules.keepCore) (Freitags verkaufbar: \(Fmt.eur(plan?.reserve ?? 0))).")
                 StatCard(title: "Gesamtrahmen", value: Fmt.eur(plan?.globalLimit ?? 0), icon: "gauge.with.dots.needle.33percent")
                     .help("Alle Gebote zusammen: Budget darf höchstens auf −\(Int(AutoRules.maxDebtShareOfTeamValue * 100)) % des Teamwerts fallen.")
                 StatCard(title: "Offene Gebote", value: Fmt.eur(plan?.openBids ?? 0), icon: "clock")
@@ -193,7 +191,7 @@ struct AutoTransferView: View {
                 }
                 .fittedTableHeight(rows: plan.buys.count)
                 .scrollContentBackground(.hidden)
-                Text("Summe ausgewählt: \(Fmt.eur(chosenBuys.reduce(0) { $0 + $1.bid })) · bis Freitag: \(Fmt.eur(plan.bidLimit)) · gesamt: \(Fmt.eur(plan.globalLimit))")
+                Text("Summe ausgewählt: \(Fmt.eur(chosenBuys.reduce(0) { $0 + $1.bid })) · Gesamtrahmen: \(Fmt.eur(plan.globalLimit))")
                     .font(.caption).foregroundColor(.secondary)
             }
             if !plan.skipped.isEmpty {

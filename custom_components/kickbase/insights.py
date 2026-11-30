@@ -58,7 +58,7 @@ class CapitalPlan:
     season_end: datetime | None
     capital_winter: float | None
     capital_end: float | None
-    buying_power: float  # bid limit until Friday (from the plan)
+    buying_power: float  # headroom until the debt limit (from the plan)
     buying_power_winter: float | None
 
 
@@ -68,7 +68,7 @@ def capital_plan(
     squad: list[Player],
     history: dict[str, list[MVPoint]],
     matchdays: list[Matchday],
-    bid_limit: float,
+    headroom: float,
     now: datetime,
 ) -> CapitalPlan:
     team_value = sum(p.market_value for p in squad)
@@ -98,8 +98,8 @@ def capital_plan(
         season_end=end,
         capital_winter=ahead(winter, capital),
         capital_end=ahead(end, capital),
-        buying_power=bid_limit,
-        buying_power_winter=ahead(winter, bid_limit),
+        buying_power=headroom,
+        buying_power_winter=ahead(winter, headroom),
     )
 
 

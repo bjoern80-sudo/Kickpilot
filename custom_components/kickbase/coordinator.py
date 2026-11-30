@@ -412,7 +412,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
                 squad=squad,
                 history=dict(self._history),
                 matchdays=self._matchdays,
-                bid_limit=plan.bid_limit,
+                headroom=plan.global_limit,
                 now=now,
             )
             if self._matchdays

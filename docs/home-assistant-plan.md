@@ -113,7 +113,7 @@ Einschalten durch den Nutzer. Diese Regel wird bei der Umsetzung in CLAUDE.md er
 | `sensor.kickbase_budget` | Budget in € | – |
 | `sensor.kickbase_teamwert` | Summe der Marktwerte im Kader | – |
 | `sensor.kickbase_budget_nach_geboten` | Budget minus offene Gebote, die vor der Frist enden | – |
-| `sensor.kickbase_gebotsrahmen` | Spielraum bis Freitag | Minus-Grenze (−30 % des Teamwerts), Reserve |
+| `sensor.kickbase_spielraum_bis_minus_grenze` | Spielraum bis zur Minus-Grenze (−30 % des Teamwerts) | – |
 | `sensor.kickbase_naechste_frist` | Zeitpunkt: Freitag 20:30 | – |
 | `sensor.kickbase_kaufvorschlaege` | Anzahl | Liste: Spieler, Gebot, erwarteter Gewinn, Ende der Auktion, Muster |
 | `sensor.kickbase_verkaufsvorschlaege` | Anzahl | Liste: Spieler, Erlös, Gewinn in % |

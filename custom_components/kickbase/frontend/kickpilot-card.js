@@ -12,7 +12,7 @@ const KEYS = {
   budget_after_bids: ["sensor", "_budget_nach_geboten"],
   open_bids: ["sensor", "_offene_gebote"],
   debt_limit: ["sensor", "_minus_grenze"],
-  bid_limit: ["sensor", "_gebotsrahmen_bis_freitag"],
+  headroom: ["sensor", "_spielraum_bis_minus_grenze"],
   buy_proposals: ["sensor", "_kaufvorschlage"],
   sale_proposals: ["sensor", "_verkaufsvorschlage"],
   next_deadline: ["sensor", "_nachste_frist"],
@@ -80,11 +80,10 @@ const CLUBS = {
 };
 // Erklärungen hinter den Info-Zeichen (Regeln aus AutoTransfer.swift / planner.py).
 const INFO = {
-  bid_limit:
-    "So viel kannst du bis zur Frist (Freitag 20:30 Uhr) insgesamt bieten und dein Budget trotzdem rechtzeitig ins Plus bringen: " +
-    "Budget abzüglich offener Gebote plus der Marktwert aller Spieler außerhalb deiner Top 11 (nach Ø-Punkten). " +
-    "Die kann man jederzeit für 100 % des Marktwerts an Kickbase verkaufen. " +
-    "Käufe, die erst nach Freitag 20:30 Uhr zustande kommen, zählen für die Folgewoche – danach darfst du sofort wieder ins Minus gehen.",
+  headroom:
+    "So viel kannst du mit allen Geboten zusammen noch bieten, bis dein Budget die Minus-Grenze (−30 % des Teamwerts) " +
+    "erreicht: Budget abzüglich aller offenen Gebote plus 30 % des Teamwerts. Das ist die einzige Budgetgrenze für Kaufvorschläge. " +
+    "Bis Freitag 20:30 Uhr muss das Budget trotzdem wieder ≥ 0 sein – dafür schlägt Kickpilot freitags Verkäufe vor.",
   debt_limit:
     "Ligaregel: Mit allen Geboten zusammen darf dein Budget höchstens auf −30 % deines Teamwerts fallen " +
     "(Teamwert = Summe der Marktwerte deines Kaders). Gebote darüber hinaus schlägt Kickpilot nie vor. " +
@@ -121,7 +120,7 @@ const INFO = {
   capital:
     "Kapital = Budget + Teamwert. Der Zuwachs pro Tag ist die Wertänderung deines heutigen Kaders in den letzten " +
     "14 Tagen. Die Prognosen schreiben ihn bis zur Winterpause bzw. zum Saisonende fort – eine grobe Richtung, " +
-    "keine Garantie. Kaufkraft = Gebotsrahmen bis Freitag.",
+    "keine Garantie. Kaufkraft = Spielraum bis zur Minus-Grenze.",
   mode_sales:
     "Freitags zu den eingestellten Zeiten prüft Kickpilot, ob dein Budget nach offenen Geboten zur Frist " +
     "(20:30 Uhr) im Minus wäre. Dann schlägt es Verkäufe an Kickbase (100 % des Marktwerts) vor: zuerst die " +
@@ -683,12 +682,12 @@ class KickpilotCard extends HTMLElement {
     const tile = (key, label, value, cls = "", extra = "") =>
       `<div class="card s3 ${extra}" data-act="more" data-arg="${key}" style="cursor:pointer"><div class="lbl">${label}${INFO[key] ? this._info_icon(key) : ""}</div><div class="mid ${cls}">${value}</div></div>`;
     const open = num(this._st("open_bids"));
-    const limit = num(this._st("bid_limit"));
+    const room = num(this._st("headroom"));
     const debt = num(this._st("debt_limit"));
     const squad = num(this._st("squad_size"));
     return [
       tile("open_bids", "Offene Gebote", mio(open)),
-      tile("bid_limit", "Gebotsrahmen", mio(limit), limit < 0 ? "neg" : "", "tip-r"),
+      tile("headroom", "Spielraum", mio(room), room < 0 ? "neg" : "", "tip-r"),
       tile("debt_limit", "Minus-Grenze", mio(debt)),
       tile("squad_size", "Kader", squad == null ? "–" : `${squad} / 18`),
     ].join("");

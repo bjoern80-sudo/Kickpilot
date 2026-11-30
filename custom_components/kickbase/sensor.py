@@ -263,15 +263,9 @@ SENSORS: tuple[KickbaseSensorDescription, ...] = (
         **EURO,
     ),
     KickbaseSensorDescription(
-        key="bid_limit",
-        translation_key="bid_limit",
-        value_fn=_plan_value(lambda p: p.bid_limit),
-        attrs_fn=lambda d: {
-            "reserve_ausserhalb_top11": round(d.plan.reserve),
-            "spielraum_bis_minus_grenze": round(d.plan.global_limit),
-        }
-        if d.plan
-        else {},
+        key="headroom",
+        translation_key="headroom",
+        value_fn=_plan_value(lambda p: p.global_limit),
         **EURO,
     ),
     KickbaseSensorDescription(

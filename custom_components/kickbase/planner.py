@@ -399,8 +399,6 @@ class AutoPlan:
     buys: list[BuyProposal] = field(default_factory=list)
     skipped: list[SkippedCandidate] = field(default_factory=list)
     sales: list[SaleProposal] = field(default_factory=list)
-    reserve: float = 0.0
-    bid_limit: float = 0.0
     global_limit: float = 0.0
     debt_limit: float = 0.0
     all_open_bids: float = 0.0
@@ -471,14 +469,6 @@ def make_plan(
     plan.all_open_bids = sum(p.my_offer_price for p in market if p.my_offer_price)
     plan.global_limit = max(0.0, budget - plan.all_open_bids + plan.debt_limit)
 
-    # Players outside the best 11 (Ø points) can be sold to Kickbase on Friday.
-    by_avg = sorted(squad, key=lambda p: p.average_points, reverse=True)
-    core = {p.id for p in by_avg[: AutoRules.keep_core]}
-    plan.reserve = sum(
-        p.market_value * AutoRules.kickbase_sale_factor for p in squad if p.id not in core
-    )
-    plan.bid_limit = max(0.0, committed + plan.reserve)
-
     rivals = [p for p in profiles if p.id != my_user_id]
     strongest = None
     for p in rivals:  # first of equal maxima, like Swift's max(by:)
@@ -492,7 +482,6 @@ def make_plan(
     per_club: dict[str, int] = {}
     for p in squad + pending:
         per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
-    remaining = plan.bid_limit
     global_remaining = plan.global_limit
 
     plan.backtest = backtest or BacktestResult.run(
@@ -539,8 +528,6 @@ def make_plan(
         elif bid > global_remaining:
             pct = int(AutoRules.max_debt_share_of_team_value * 100)
             plan.skipped.append(SkippedCandidate(p, f"Über der Minus-Grenze (−{pct} % Teamwert)"))
-        elif not after_deadline and bid > remaining:
-            plan.skipped.append(SkippedCandidate(p, "Nicht bis Freitag ausgleichbar"))
         else:
             plan.buys.append(
                 BuyProposal(
@@ -557,9 +544,11 @@ def make_plan(
             squad_count += 1
             per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
             global_remaining -= bid
-            if not after_deadline:
-                remaining -= bid
     plan.buys.sort(key=lambda b: b.expected_gain, reverse=True)
+
+    # Friday balance: sell the players outside the best 11 (Ø points) first.
+    by_avg = sorted(squad, key=lambda p: p.average_points, reverse=True)
+    core = {p.id for p in by_avg[: AutoRules.keep_core]}
 
     plan.sales = sale_proposals(
         budget=committed,
@@ -767,13 +756,12 @@ def upgrade_proposals(
 ) -> list[UpgradeProposal]:
     """Market players that clearly beat my weakest starter of the same position (sporting buys).
 
-    Same budget rules as the trading buys (bid limit until Friday, debt limit, squad size,
+    Same budget rules as the trading buys (debt limit, squad size,
     club limit, only on the listing's last day). Read-only.
     """
     far = datetime.max.replace(tzinfo=timezone.utc)
     starters = [p for p in squad if p.lineup_slot is not None]
     taken = {b.player.id for b in plan.buys}
-    remaining = plan.bid_limit - sum(b.bid for b in plan.buys if not b.after_deadline)
     global_remaining = plan.global_limit - plan.total_bids
     squad_count = len(squad) + len(plan.buys)
     per_club: dict[str, int] = {}
@@ -804,7 +792,7 @@ def upgrade_proposals(
         after_deadline = (p.expires_at or far) > plan.deadline
         if squad_count >= AutoRules.max_squad_size or per_club.get(p.team_id, 0) >= AutoRules.max_per_club:
             continue
-        if bid > global_remaining or (not after_deadline and bid > remaining):
+        if bid > global_remaining:
             continue
         result.append(
             UpgradeProposal(p, bid, forecasts.get(p.id, 0.0), weakest, forecasts.get(weakest.id, 0.0), after_deadline)
@@ -813,8 +801,6 @@ def upgrade_proposals(
         squad_count += 1
         per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
         global_remaining -= bid
-        if not after_deadline:
-            remaining -= bid
     return result
 
 

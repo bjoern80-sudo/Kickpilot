@@ -140,8 +140,8 @@
       "squad_size": {
         "name": "Kader"
       },
-      "bid_limit": {
-        "name": "Gebotsrahmen bis Freitag"
+      "headroom": {
+        "name": "Spielraum bis Minus-Grenze"
       },
       "buy_proposals": {
         "name": "Kaufvorschläge"
