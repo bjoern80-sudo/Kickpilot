@@ -29,6 +29,9 @@ class AutoRules:
     min_samples = 3
     momentum_days = 3.0
     hold_days = 3.0
+    # Trend reversal far below the peak: more room to rise, so plan to hold longer (backtest 30.11.2026).
+    long_hold_days = 5.0
+    long_hold_min_headroom_pct = 20.0
     min_rising_days = 4
     min_profit_pct = 5.0
     min_profit = 100_000.0
@@ -197,6 +200,7 @@ class TrendEvaluation:
     peak: float | None
     peak_date: datetime | None
     expected_sale: float
+    hold_days: int = int(AutoRules.hold_days)
 
     @classmethod
     def evaluate(cls, points: list[MVPoint]) -> TrendEvaluation | None:
@@ -256,7 +260,10 @@ class TrendEvaluation:
             peak = v[idx]
             peak_date = points[idx].date
 
-        projected = current + max(0.0, daily_gain) * AutoRules.hold_days
+        hold = AutoRules.hold_days
+        if trough is not None and peak is not None and peak >= current * (1 + AutoRules.long_hold_min_headroom_pct / 100):
+            hold = AutoRules.long_hold_days
+        projected = current + max(0.0, daily_gain) * hold
         if peak is None:
             expected_sale = current
         else:
@@ -272,6 +279,7 @@ class TrendEvaluation:
             peak=peak,
             peak_date=peak_date,
             expected_sale=expected_sale,
+            hold_days=int(hold),
         )
 
 
@@ -341,7 +349,7 @@ class BacktestResult:
     @classmethod
     def run(cls, histories: list[list[MVPoint]], premium_pct: float) -> BacktestResult:
         r = cls()
-        hold = int(AutoRules.hold_days)
+        hold = int(AutoRules.long_hold_days)  # longest possible holding period
         for h in histories:
             if len(h) <= 30:
                 continue
@@ -354,7 +362,7 @@ class BacktestResult:
                 ok, _ = bid_check(t, bid, True)
                 if not ok:
                     continue
-                sold = h[d + hold].value
+                sold = h[d + t.hold_days].value
                 r.all.add(bid, sold, t.expected_sale)
                 (r.reversal if t.pattern == REVERSAL else r.steady).add(bid, sold, t.expected_sale)
         return r

@@ -77,6 +77,8 @@ Ein Spieler kommt nur dann als Kaufvorschlag in Frage, wenn alles davon zutrifft
   nach mindestens 5 % Rückgang ein Boden in den letzten 6 Tagen, seitdem mindestens 2 Tage in Folge gestiegen.
 - Der Marktwert liegt noch unter seinem letzten Hochpunkt.
 - Der erwartete Verkaufswert nach 3 Tagen liegt mindestens 5 % (mindestens 100.000 €) über dem Gebot.
+  Bei einer Trendumkehr, deren Hochpunkt noch mindestens 20 % über dem Marktwert liegt, rechnet Kickpilot mit
+  5 Tagen Haltedauer (mehr Luft nach oben). Die geplante Haltedauer steht im Vorschlag (`haltedauer_tage`).
 - Das Angebot läuft **heute** ab. Erst dann ist sicher genug, ob der Marktwert wie geschätzt steigt.
 
 Die Gebotshöhe richtet sich nach dem Verhalten deiner Mitspieler: Marktwert plus der Aufpreis, den der

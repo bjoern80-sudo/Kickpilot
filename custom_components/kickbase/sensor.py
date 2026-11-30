@@ -96,6 +96,7 @@ def _buy_attrs(d: KickbaseData) -> dict[str, Any]:
                 "muster": b.trend.pattern,
                 "zuwachs_3t_pct": round(b.momentum_pct, 1),
                 "hochpunkt": round(b.trend.peak) if b.trend.peak else None,
+                "haltedauer_tage": b.trend.hold_days,
                 "endet": _iso(b.player.expires_at),
                 "nach_frist": b.after_deadline,
             }

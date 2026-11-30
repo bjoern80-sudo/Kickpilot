@@ -137,7 +137,7 @@ struct AutoTransferView: View {
     private func buySection(_ plan: AutoPlan) -> some View {
         Card(title: "Gebotsvorschläge",
              detail: plan.buys.isEmpty ? nil : "\(plan.buys.count)",
-             info: "Spieler mit stabilem Anstieg (4 von 5 Tagen) oder Trendumkehr nach einem Boden, noch unter dem letzten Hochpunkt, mit erwartetem Gewinn nach \(Int(AutoRules.holdDays)) Tagen von mindestens \(Fmt.eur(AutoRules.minProfit)) bzw. \(Int(AutoRules.minProfitPct)) %. Gebot knapp über dem üblichen Aufpreis von \(plan.competitorName) (\(Fmt.pct(plan.competitorPct, signed: true))). Vorschläge erscheinen erst am Ablauftag des Angebots.") {
+             info: "Spieler mit stabilem Anstieg (4 von 5 Tagen) oder Trendumkehr nach einem Boden, noch unter dem letzten Hochpunkt, mit erwartetem Gewinn nach \(Int(AutoRules.holdDays)) Tagen (bei Trendumkehr mit ≥ \(Int(AutoRules.longHoldMinHeadroomPct)) % Abstand zum Hochpunkt \(Int(AutoRules.longHoldDays)) Tagen) von mindestens \(Fmt.eur(AutoRules.minProfit)) bzw. \(Int(AutoRules.minProfitPct)) %. Gebot knapp über dem üblichen Aufpreis von \(plan.competitorName) (\(Fmt.pct(plan.competitorPct, signed: true))). Vorschläge erscheinen erst am Ablauftag des Angebots.") {
                 Button("Ausgewählte Gebote abgeben …") { confirmBuys = true }
                     .buttonStyle(.borderedProminent)
                     .disabled(chosenBuys.isEmpty || executing)
@@ -177,8 +177,8 @@ struct AutoTransferView: View {
                         }
                         .help(b.trend.peakDate.map { "Hochpunkt vom \($0.formatted(date: .numeric, time: .omitted))" } ?? "")
                     }
-                    TableColumn("Erw. Verkauf (\(Int(AutoRules.holdDays)) T)") { b in
-                        Text(Fmt.eur(b.trend.expectedSale)).monospacedDigit()
+                    TableColumn("Erw. Verkauf") { b in
+                        Text("\(Fmt.eur(b.trend.expectedSale)) (\(b.trend.holdDays) T)").monospacedDigit()
                     }
                     TableColumn("Endet") { b in
                         HStack(spacing: 4) {
@@ -515,7 +515,7 @@ struct BacktestBox: View {
                     .font(.callout).foregroundColor(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Backtest der letzten \(AutoRules.backtestDays) Tage: \(result.all.signals) Gebote nach dieser Regel, Verkauf nach \(Int(AutoRules.holdDays)) Tagen")
+                    Text("Backtest der letzten \(AutoRules.backtestDays) Tage: \(result.all.signals) Gebote nach dieser Regel, Verkauf nach \(Int(AutoRules.holdDays)) bzw. \(Int(AutoRules.longHoldDays)) Tagen")
                         .font(.callout.weight(.semibold))
                     line("Stabiler Anstieg", result.steady)
                     line("Trendumkehr", result.reversal)

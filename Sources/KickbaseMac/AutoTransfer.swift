@@ -31,6 +31,9 @@ enum AutoRules {
     static let momentumDays = 3.0
     /// Planned holding period: sell after this many days of further growth.
     static let holdDays = 3.0
+    /// Trend reversal far below the peak: more room to rise, so plan to hold longer (backtest 30.11.2026).
+    static let longHoldDays = 5.0
+    static let longHoldMinHeadroomPct = 20.0
     /// Trend stability: at least this many rising days among the last 5.
     static let minRisingDays = 4
     /// Minimum expected profit per bid: at least this share of the bid (scales with price) …
@@ -176,6 +179,8 @@ struct TrendEvaluation: Hashable {
     let peakDate: Date?
     /// Expected value after `holdDays`, capped at the previous peak.
     let expectedSale: Double
+    /// Planned holding period in days (`holdDays`, or `longHoldDays` for a reversal far below the peak).
+    var holdDays = Int(AutoRules.holdDays)
 
     var headroomPct: Double? {
         guard let peak, current > 0 else { return nil }
@@ -228,12 +233,17 @@ struct TrendEvaluation: Hashable {
             peakDate = points[idx].date
         }
 
-        let projected = current + max(0, dailyGain) * AutoRules.holdDays
+        var hold = AutoRules.holdDays
+        if trough != nil, let peak, peak >= current * (1 + AutoRules.longHoldMinHeadroomPct / 100) {
+            hold = AutoRules.longHoldDays
+        }
+        let projected = current + max(0, dailyGain) * hold
         let expectedSale = peak.map { $0 > current ? min($0, projected) : current } ?? current
         return TrendEvaluation(
             pattern: pattern, trough: trough, dropBeforeTroughPct: drop,
             current: current, dailyGain: dailyGain, momentumPct: momentumPct,
-            risingDays: risingDays, peak: peak, peakDate: peakDate, expectedSale: expectedSale
+            risingDays: risingDays, peak: peak, peakDate: peakDate, expectedSale: expectedSale,
+            holdDays: Int(hold)
         )
     }
 }
@@ -306,7 +316,7 @@ struct BacktestResult: Hashable {
 
     static func run(histories: [[MVPoint]], premiumPct: Double) -> BacktestResult {
         var r = BacktestResult()
-        let hold = Int(AutoRules.holdDays)
+        let hold = Int(AutoRules.longHoldDays) // longest possible holding period
         for h in histories where h.count > 30 {
             let firstDay = max(10, h.count - AutoRules.backtestDays)
             guard firstDay < h.count - hold else { continue }
@@ -314,7 +324,7 @@ struct BacktestResult: Hashable {
                 guard let t = TrendEvaluation.evaluate(Array(h[0...d])) else { continue }
                 let bid = roundBid(t.current * (1 + premiumPct / 100))
                 guard case .ok = BidCheck.check(t, bid: bid, isFit: true) else { continue }
-                let sold = h[d + hold].value
+                let sold = h[d + t.holdDays].value
                 r.all.add(bid: bid, sold: sold, target: t.expectedSale)
                 if t.pattern == .reversal {
                     r.reversal.add(bid: bid, sold: sold, target: t.expectedSale)

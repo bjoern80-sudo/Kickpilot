@@ -92,6 +92,7 @@ const INFO = {
   mode_bids:
     "Zu den Prüfzeiten sucht Kickpilot Kaufkandidaten: fit, Angebot endet heute, Marktwert stabil steigend " +
     "(4 von 5 Tagen) oder Trendumkehr, noch unter dem letzten Hochpunkt und erwarteter Gewinn nach 3 Tagen " +
+    "(bei Trendumkehr mit mindestens 20 % Abstand zum Hochpunkt nach 5 Tagen) " +
     "mindestens 5 % bzw. 100.000 €. Kickbase aktualisiert die Marktwerte täglich um 22:00 Uhr – die Prüfung danach " +
     "sieht schon die neuen Werte. Gebot = Marktwert + üblicher Aufpreis des stärksten Konkurrenten + 1 Prozentpunkt.\n\n" +
     "Halbautomatisch: Vorschläge kommen aufs Handy, geboten wird erst nach deiner Bestätigung.\n" +
