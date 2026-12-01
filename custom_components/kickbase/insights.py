@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from .lineup import Matchday
 from .models import Manager, MVPoint, Player, PlayerForm, Transfer
-from .planner import market_value_at
+from .planner import FORMATIONS, market_value_at
 
 # ---- league radar ------------------------------------------------------------------
 
@@ -105,8 +105,6 @@ def capital_plan(
 
 # ---- matchday review ---------------------------------------------------------------
 
-# Formations allowed by Kickbase (defenders-midfielders-forwards, always 1 goalkeeper).
-FORMATIONS = [(3, 4, 3), (3, 5, 2), (4, 2, 4), (4, 3, 3), (4, 4, 2), (4, 5, 1), (5, 3, 2), (5, 4, 1)]
 
 
 @dataclass

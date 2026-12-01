@@ -20,7 +20,7 @@ import time
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -46,6 +46,7 @@ from .planner import (
     BacktestResult,
     BidderProfile,
     Fixture,
+    PremiumModel,
     TrendSale,
     UpgradeProposal,
     forecast_points,
@@ -67,6 +68,9 @@ SCHEDULE_MAX_AGE = timedelta(hours=3)
 TABLE_MAX_AGE = timedelta(hours=6)
 FORM_MAX_AGE = timedelta(hours=6)
 RIVALS_MAX_AGE = timedelta(hours=1)
+# Extra market reads this long before a listing ends: snapshot of `ofc` (number of bids)
+# shortly before expiry. Read-only.
+EXPIRY_CHECK_OFFSETS = (timedelta(minutes=5), timedelta(minutes=1))
 STORE_VERSION = 1
 
 
@@ -134,6 +138,8 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         self._backtest: BacktestResult | None = None
         self._backtest_key: tuple | None = None
         self._unsub: list[CALLBACK_TYPE] = []
+        self._expiry_unsub: CALLBACK_TYPE | None = None
+        self._expiry_at: datetime | None = None
         # Set by __init__.py: KickbaseAutomation.async_on_schedule
         self.on_schedule: Callable[[str], Awaitable[None]] | None = None
         self.automation = None  # KickbaseAutomation, set by __init__.py
@@ -195,11 +201,57 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             self._unsub.append(
                 async_track_time_change(self.hass, self._handle_friday_time, hour=h, minute=m, second=10)
             )
+        self._unsub.append(self.async_add_listener(self._schedule_expiry_check))
 
     @callback
     def async_cancel_schedule(self) -> None:
         while self._unsub:
             self._unsub.pop()()
+        if self._expiry_unsub:
+            self._expiry_unsub()
+            self._expiry_unsub = None
+
+    @callback
+    def _schedule_expiry_check(self) -> None:
+        """After each update: next extra read 5 / 1 min before a listing ends (read-only)."""
+        data = self.data
+        if not data:
+            return
+        now = dt_util.utcnow()
+        times = [
+            p.expires_at - off
+            for p in data.market
+            if p.expires_at
+            for off in EXPIRY_CHECK_OFFSETS
+            if p.expires_at - off > now + timedelta(seconds=10)
+        ]
+        nxt = min(times, default=None)
+        if nxt == self._expiry_at:
+            return
+        if self._expiry_unsub:
+            self._expiry_unsub()
+        self._expiry_unsub, self._expiry_at = None, nxt
+        if nxt is not None:
+            self._expiry_unsub = async_track_point_in_utc_time(self.hass, self._handle_expiry_check, nxt)
+
+    async def _handle_expiry_check(self, now: datetime) -> None:
+        self._expiry_unsub, self._expiry_at = None, None
+        await self.async_refresh()
+        data = self.data
+        if not data:
+            return
+        names = {m.id: m.name for m in data.managers}
+        for p in data.market:
+            if p.expires_at and timedelta(0) < p.expires_at - now <= timedelta(minutes=6):
+                _LOGGER.info(
+                    "Kickbase-Markt kurz vor Ablauf: %s (%s) ofc=%d, endet %s, MW %.0f, mein Gebot %s",
+                    p.full_name,
+                    names.get(p.seller_user_id or "", "Kickbase"),
+                    p.offer_count,
+                    dt_util.as_local(p.expires_at).strftime("%H:%M:%S"),
+                    p.market_value,
+                    f"{p.my_offer_price:.0f}" if p.my_offer_price else "-",
+                )
 
     async def _handle_history_time(self, now: datetime) -> None:
         if self.data:
@@ -530,14 +582,11 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         """Runs in the executor (backtest is CPU-heavy)."""
         now = datetime.now(timezone.utc)
         profiles = [BidderProfile.build(m, transfers, history, now) for m in managers]
-        rivals = [p for p in profiles if p.id != my_id]
-        premium = (
-            max((p.expected_overpay for p in rivals), default=AutoRules.default_overpay_pct)
-            + AutoRules.bid_margin_pct
-        )
-        key = (history_loaded_at, round(premium, 2), len(history))
+        newest = max((t.date for t in transfers), default=None)
+        key = (history_loaded_at, len(history), len(transfers), newest)
         if self._backtest is None or self._backtest_key != key:
-            self._backtest = BacktestResult.run(list(history.values()), premium)
+            premiums = PremiumModel(transfers, history, my_id)
+            self._backtest = BacktestResult.run(list(history.values()), premiums)
             self._backtest_key = key
         plan = make_plan(
             budget=budget,

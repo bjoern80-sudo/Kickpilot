@@ -27,6 +27,11 @@ class AutoRules:
     bid_margin_pct = 1.0
     default_overpay_pct = 3.0
     min_samples = 3
+    # Bid premium = this percentile of what all rivals paid above the market value in the
+    # last `premium_window_days` (≈ win probability; `ofc` only counts my own bids).
+    win_probability = 0.8
+    premium_window_days = 21
+    min_premium_samples = 10  # fewer buys in the window → all earlier rival buys
     momentum_days = 3.0
     hold_days = 3.0
     min_rising_days = 4
@@ -50,6 +55,47 @@ class AutoRules:
 
 
 POSITION_NAMES = {1: "Torhüter", 2: "Abwehrspieler", 3: "Mittelfeldspieler", 4: "Stürmer"}
+
+# Formations allowed by Kickbase (defenders-midfielders-forwards, always 1 goalkeeper).
+FORMATIONS = [(3, 4, 3), (3, 5, 2), (4, 2, 4), (4, 3, 3), (4, 4, 2), (4, 5, 1), (5, 3, 2), (5, 4, 1)]
+
+
+def _need(f: tuple[int, int, int]) -> dict[int, int]:
+    return {1: 1, 2: f[0], 3: f[1], 4: f[2]}
+
+
+def core_eleven(squad: list[Player]) -> set[str]:
+    """The core: best valid line-up by Ø points (positions respected, best formation).
+
+    Falls back to the top 11 by Ø points if the squad cannot field any formation."""
+    by_pos: dict[int, list[Player]] = {}
+    for p in squad:
+        by_pos.setdefault(p.position, []).append(p)
+    for v in by_pos.values():
+        v.sort(key=lambda p: p.average_points, reverse=True)
+    best: tuple[float, list[Player]] | None = None
+    for f in FORMATIONS:
+        need = _need(f)
+        if any(len(by_pos.get(pos, [])) < n for pos, n in need.items()):
+            continue
+        xi = [p for pos, n in need.items() for p in by_pos[pos][:n]]
+        total = sum(p.average_points for p in xi)
+        if best is None or total > best[0]:
+            best = (total, xi)
+    if best is None:
+        xi = sorted(squad, key=lambda p: p.average_points, reverse=True)[: AutoRules.keep_core]
+    else:
+        xi = best[1]
+    return {p.id for p in xi}
+
+
+def can_add(position: int, counts: dict[int, int]) -> bool:
+    """Can one more player of `position` join starters with these counts per position
+    in some allowed formation?"""
+    return any(
+        all(counts.get(pos, 0) + (1 if pos == position else 0) <= n for pos, n in _need(f).items())
+        for f in FORMATIONS
+    )
 
 
 def next_deadline(now: datetime | None = None) -> datetime:
@@ -176,6 +222,79 @@ class BidderProfile:
             max_overpay=max(ratios) if ratios else None,
             buys_per_week=per_week,
         )
+
+
+@dataclass(frozen=True)
+class MarketPremium:
+    pct: float  # premium above the market value needed to win (percent, without margin)
+    samples: int
+    window_days: int  # 0 = all earlier buys (window had too few)
+
+    @property
+    def basis(self) -> str:
+        if self.samples == 0:
+            return "Standardwert"
+        span = f"{self.window_days} Tage" if self.window_days else "alle"
+        return f"{int(AutoRules.win_probability * 100)}-%-Wert aus {self.samples} Konkurrenzkäufen ({span})"
+
+
+class PremiumModel:
+    """What rivals paid above the market value valid at the purchase – moving with time.
+
+    `at(date)` only uses buys before `date`, so the backtest sees what was known then."""
+
+    def __init__(self, transfers: list[Transfer], history: dict[str, list[MVPoint]], my_user_id: str):
+        buys: list[tuple[datetime, float]] = []
+        for t in transfers:
+            if not t.buyer_id or t.buyer_id == my_user_id:
+                continue
+            h = history.get(t.player_id)
+            mv = market_value_at(h, t.date) if h else None
+            if mv and mv > 0:
+                buys.append((t.date, (t.price / mv - 1) * 100))
+        self._buys = sorted(buys, key=lambda b: b[0])
+        self._cache: dict[datetime, MarketPremium] = {}
+
+    def at(self, date: datetime) -> MarketPremium:
+        cached = self._cache.get(date)
+        if cached is not None:
+            return cached
+        start = date - timedelta(days=AutoRules.premium_window_days)
+        before = [r for d, r in self._buys if d < date]
+        recent = [r for d, r in self._buys if start <= d < date]
+        if len(recent) >= AutoRules.min_premium_samples:
+            result = MarketPremium(
+                percentile(recent, AutoRules.win_probability) or 0.0, len(recent), AutoRules.premium_window_days
+            )
+        elif len(before) >= AutoRules.min_samples:
+            result = MarketPremium(percentile(before, AutoRules.win_probability) or 0.0, len(before), 0)
+        else:
+            result = MarketPremium(AutoRules.default_overpay_pct, 0, 0)
+        self._cache[date] = result
+        return result
+
+
+def market_value_updates(start: datetime, end: datetime) -> int:
+    """Number of daily 22:00 market value updates in (start, end]."""
+    if end <= start:
+        return 0
+    day = start.astimezone(BERLIN).date()
+    last = end.astimezone(BERLIN).date()
+    count = 0
+    while day <= last:
+        update = datetime(day.year, day.month, day.day, AutoRules.market_value_update_hour, tzinfo=BERLIN)
+        if start < update <= end:
+            count += 1
+        day += timedelta(days=1)
+    return count
+
+
+def expected_market_value(p: Player, daily_gain: float, now: datetime) -> float:
+    """Market value valid when the listing ends: + the daily trend for every 22:00 update
+    before then (bids are compared with the value at expiry)."""
+    if p.expires_at is None:
+        return p.market_value
+    return max(0.0, p.market_value + market_value_updates(now, p.expires_at) * daily_gain)
 
 
 # ---- trend -------------------------------------------------------------------
@@ -339,7 +458,8 @@ class BacktestResult:
     reversal: BacktestStats = field(default_factory=BacktestStats)
 
     @classmethod
-    def run(cls, histories: list[list[MVPoint]], premium_pct: float) -> BacktestResult:
+    def run(cls, histories: list[list[MVPoint]], premiums: PremiumModel) -> BacktestResult:
+        """The premium moves with time: on day d only rival buys before d count."""
         r = cls()
         hold = int(AutoRules.hold_days)
         for h in histories:
@@ -350,7 +470,8 @@ class BacktestResult:
                 t = TrendEvaluation.evaluate(h[: d + 1])
                 if t is None:
                     continue
-                bid = round_bid(t.current * (1 + premium_pct / 100))
+                premium = premiums.at(h[d].date).pct + AutoRules.bid_margin_pct
+                bid = round_bid(t.current * (1 + premium / 100))
                 ok, _ = bid_check(t, bid, True)
                 if not ok:
                     continue
@@ -369,7 +490,7 @@ class BuyProposal:
     bid: float
     momentum_pct: float
     competitor_pct: float
-    competitor_name: str
+    premium_basis: str
     expected_gain: float
     trend: TrendEvaluation
     after_deadline: bool
@@ -407,16 +528,18 @@ class AutoPlan:
     budget_after_sales: float = 0.0
     committed_budget: float = 0.0
     competitor_pct: float = AutoRules.default_overpay_pct
-    competitor_name: str = "–"
+    premium_basis: str = "–"
+    # Daily market value trend of market players (for the value at expiry).
+    daily_gain: dict[str, float] = field(default_factory=dict)
     backtest: BacktestResult = field(default_factory=BacktestResult)
     created: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def recommended_bid(self, p: Player) -> float:
+        """Premium on the market value valid at expiry (listings ending after 22:00 see the
+        next update), never below the asking price."""
+        mv = expected_market_value(p, self.daily_gain.get(p.id, 0.0), self.created)
         return round_bid(
-            max(
-                p.market_value * (1 + (self.competitor_pct + AutoRules.bid_margin_pct) / 100),
-                p.effective_price,
-            )
+            max(mv * (1 + (self.competitor_pct + AutoRules.bid_margin_pct) / 100), p.effective_price)
         )
 
     @property
@@ -469,13 +592,11 @@ def make_plan(
     plan.all_open_bids = sum(p.my_offer_price for p in market if p.my_offer_price)
     plan.global_limit = max(0.0, budget - plan.all_open_bids + plan.debt_limit)
 
-    rivals = [p for p in profiles if p.id != my_user_id]
-    strongest = None
-    for p in rivals:  # first of equal maxima, like Swift's max(by:)
-        if strongest is None or p.expected_overpay > strongest.expected_overpay:
-            strongest = p
-    plan.competitor_pct = strongest.expected_overpay if strongest else AutoRules.default_overpay_pct
-    plan.competitor_name = strongest.name if strongest else "–"
+    # Premium needed to beat the rivals: what they paid recently (all of them, moving).
+    premiums = PremiumModel(transfers, history, my_user_id)
+    market_premium = premiums.at(now)
+    plan.competitor_pct = market_premium.pct
+    plan.premium_basis = market_premium.basis
 
     pending = [p for p in market if p.my_offer_price is not None]
     squad_count = len(squad) + len(pending)
@@ -484,9 +605,7 @@ def make_plan(
         per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
     global_remaining = plan.global_limit
 
-    plan.backtest = backtest or BacktestResult.run(
-        list(history.values()), plan.competitor_pct + AutoRules.bid_margin_pct
-    )
+    plan.backtest = backtest or BacktestResult.run(list(history.values()), premiums)
 
     evaluated = []
     for p in market:
@@ -497,6 +616,7 @@ def make_plan(
         if t is None:
             plan.skipped.append(SkippedCandidate(p, "kein Marktwertverlauf"))
             continue
+        plan.daily_gain[p.id] = t.daily_gain
         bid = plan.recommended_bid(p)
         evaluated.append((p, t, bid, bid_check(t, bid, p.is_fit)))
     evaluated.sort(key=lambda e: e[3][1] if e[3][0] else -math.inf, reverse=True)
@@ -535,7 +655,7 @@ def make_plan(
                     bid=bid,
                     momentum_pct=trend.momentum_pct,
                     competitor_pct=plan.competitor_pct,
-                    competitor_name=plan.competitor_name,
+                    premium_basis=plan.premium_basis,
                     expected_gain=float(result),
                     trend=trend,
                     after_deadline=after_deadline,
@@ -546,9 +666,8 @@ def make_plan(
             global_remaining -= bid
     plan.buys.sort(key=lambda b: b.expected_gain, reverse=True)
 
-    # Friday balance: sell the players outside the best 11 (Ø points) first.
-    by_avg = sorted(squad, key=lambda p: p.average_points, reverse=True)
-    core = {p.id for p in by_avg[: AutoRules.keep_core]}
+    # Friday balance: sell the players outside the best line-up (Ø points) first.
+    core = core_eleven(squad)
 
     plan.sales = sale_proposals(
         budget=committed,
@@ -648,7 +767,7 @@ class InjuryAlert:
 def injury_alerts(squad: list[Player], known_injured: set[str]) -> list[InjuryAlert]:
     """Own players newly reported injured since the last check (`known_injured`)."""
     by_avg = sorted(squad, key=lambda p: p.average_points, reverse=True)
-    core = {p.id for p in by_avg[: AutoRules.keep_core]}
+    core = core_eleven(squad)
     per_position: dict[int, int] = {}
     for p in squad:
         per_position[p.position] = per_position.get(p.position, 0) + 1
@@ -658,6 +777,9 @@ def injury_alerts(squad: list[Player], known_injured: set[str]) -> list[InjuryAl
             continue
         minimum = AutoRules.min_per_position.get(p.position, 0)
         sellable = per_position.get(p.position, 0) > minimum
+        # Two injured players of one position must not both be sold below the minimum.
+        if sellable:
+            per_position[p.position] -= 1
         reason = "" if sellable else f"Mindestbesetzung ({minimum} {p.position_name})"
         result.append(
             InjuryAlert(p, p.market_value * AutoRules.kickbase_sale_factor, sellable, reason, p.id in core)
@@ -714,7 +836,9 @@ def forecast_points(
     played = [x for x in window if x is not None]
     if window:
         share = len(played) / len(window)
-        base = 0.5 * avg + 0.5 * (sum(played) / len(played)) if played else 0.0
+        # No recent games: the low share already says so – keep the season average as base
+        # (otherwise e.g. a starter back from injury would always be forecast 0).
+        base = 0.5 * avg + 0.5 * (sum(played) / len(played)) if played else avg
     else:
         share, base = 1.0, avg
     rate = form.start_rate if form else None
@@ -736,13 +860,22 @@ class UpgradeProposal:
     player: Player
     bid: float
     forecast: float
-    replaces: Player
+    # Starter being replaced – or, for a free starting slot, the bench player who would
+    # fill it otherwise (None: nobody, the slot stays empty).
+    replaces: Player | None
     replaces_forecast: float
+    fills_gap: bool  # fills a free slot of an incomplete starting eleven
     after_deadline: bool
 
     @property
     def gain(self) -> float:
         return self.forecast - self.replaces_forecast
+
+    @property
+    def replaces_name(self) -> str:
+        if self.replaces is None:
+            return "leerem Startelf-Platz"
+        return f"Bankspieler {self.replaces.full_name}" if self.fills_gap else self.replaces.full_name
 
 
 def upgrade_proposals(
@@ -754,13 +887,19 @@ def upgrade_proposals(
     forecasts: dict[str, float],
     now: datetime,
 ) -> list[UpgradeProposal]:
-    """Market players that clearly beat my weakest starter of the same position (sporting buys).
+    """Market players that clearly beat my weakest starter of the same position, or fill a free
+    slot of an incomplete starting eleven better than my best bench player (sporting buys).
 
     Same budget rules as the trading buys (debt limit, squad size,
     club limit, only on the listing's last day). Read-only.
     """
     far = datetime.max.replace(tzinfo=timezone.utc)
     starters = [p for p in squad if p.lineup_slot is not None]
+    bench = [p for p in squad if p.lineup_slot is None]
+    counts: dict[int, int] = {}
+    for p in starters:
+        counts[p.position] = counts.get(p.position, 0) + 1
+    free_slots = max(0, AutoRules.keep_core - len(starters))
     taken = {b.player.id for b in plan.buys}
     global_remaining = plan.global_limit - plan.total_bids
     squad_count = len(squad) + len(plan.buys)
@@ -769,24 +908,41 @@ def upgrade_proposals(
         per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
     today = now.astimezone(BERLIN).date()
 
-    candidates = []
+    def fc(p: Player) -> float:
+        return forecasts.get(p.id, 0.0)
+
+    # Best bench player that could take a free slot anyway (any position that fits a formation).
+    filler = None
+    if free_slots > 0:
+        for b in bench:  # first of equal maxima, like Swift's max(by:)
+            if can_add(b.position, counts) and (filler is None or fc(b) > fc(filler)):
+                filler = b
+
+    candidates: list[tuple[float, Player, Player | None, bool]] = []
     for p in market:
         if p.id in taken or p.my_offer_price or p.seller_user_id == my_user_id or not p.is_fit:
             continue
         if p.expires_at is None or p.expires_at.astimezone(BERLIN).date() != today:
             continue
+        best: tuple[float, Player | None, bool] | None = None
         same = [s for s in starters if s.position == p.position]
-        if not same:
-            continue
-        weakest = min(same, key=lambda s: forecasts.get(s.id, 0.0))
-        gain = forecasts.get(p.id, 0.0) - forecasts.get(weakest.id, 0.0)
-        if gain >= ForecastRules.upgrade_min_gain:
-            candidates.append((gain, p, weakest))
+        if same:
+            weakest = min(same, key=fc)
+            best = (fc(p) - fc(weakest), weakest, False)
+        if free_slots > 0 and can_add(p.position, counts):
+            gain = fc(p) - (fc(filler) if filler else 0.0)
+            if best is None or gain > best[0]:
+                best = (gain, filler, True)
+        if best is not None and best[0] >= ForecastRules.upgrade_min_gain:
+            candidates.append((best[0], p, best[1], best[2]))
 
     result: list[UpgradeProposal] = []
     replaced: set[str] = set()
-    for gain, p, weakest in sorted(candidates, key=lambda c: c[0], reverse=True):
-        if weakest.id in replaced:
+    for _gain, p, rep, gap in sorted(candidates, key=lambda c: c[0], reverse=True):
+        if gap:
+            if free_slots <= 0 or not can_add(p.position, counts):
+                continue
+        elif rep is not None and rep.id in replaced:
             continue
         bid = plan.recommended_bid(p)
         after_deadline = (p.expires_at or far) > plan.deadline
@@ -795,9 +951,13 @@ def upgrade_proposals(
         if bid > global_remaining:
             continue
         result.append(
-            UpgradeProposal(p, bid, forecasts.get(p.id, 0.0), weakest, forecasts.get(weakest.id, 0.0), after_deadline)
+            UpgradeProposal(p, bid, fc(p), rep, fc(rep) if rep else 0.0, gap, after_deadline)
         )
-        replaced.add(weakest.id)
+        if gap:
+            free_slots -= 1
+            counts[p.position] = counts.get(p.position, 0) + 1
+        elif rep is not None:
+            replaced.add(rep.id)
         squad_count += 1
         per_club[p.team_id] = per_club.get(p.team_id, 0) + 1
         global_remaining -= bid
@@ -847,7 +1007,7 @@ class TrendSale:
 
 def trend_sales(squad: list[Player], history: dict[str, list[MVPoint]], now: datetime) -> list[TrendSale]:
     by_avg = sorted(squad, key=lambda p: p.average_points, reverse=True)
-    core = {p.id for p in by_avg[: AutoRules.keep_core]}
+    core = core_eleven(squad)
     per_position: dict[int, int] = {}
     for p in squad:
         per_position[p.position] = per_position.get(p.position, 0) + 1

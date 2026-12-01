@@ -159,7 +159,7 @@ class KickbaseAutomation:
                 u.player.id,
                 u.player.full_name,
                 u.bid,
-                f"  {u.player.position_name}, erwartet {u.forecast:.0f} Pkt. statt {u.replaces.full_name} "
+                f"  {u.player.position_name}, erwartet {u.forecast:.0f} Pkt. statt {u.replaces_name} "
                 f"({u.replaces_forecast:.0f}) – +{u.gain:.0f} Pkt. am {data.forecast_matchday}. Spieltag",
             )
             for u in data.upgrades

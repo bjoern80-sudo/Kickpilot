@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -81,7 +81,7 @@ def _buy_attrs(d: KickbaseData) -> dict[str, Any]:
         "plan_id": plan.buys_id,
         "summe": round(plan.total_bids),
         "erwarteter_gewinn": round(sum(b.expected_gain for b in plan.buys)),
-        "staerkster_konkurrent": plan.competitor_name,
+        "aufpreis_basis": plan.premium_basis,
         "konkurrent_aufpreis_pct": round(plan.competitor_pct, 1),
         "vorschlaege": [
             {
@@ -106,7 +106,28 @@ def _buy_attrs(d: KickbaseData) -> dict[str, Any]:
         "backtest_trefferquote_pct": round(plan.backtest.all.hit_rate),
         "backtest_signale": plan.backtest.all.signals,
         "backtest_gewinn_pct": round(plan.backtest.all.avg_profit_pct, 1),
+        # Market snapshot incl. `ofc` (number of bids) – recorded in the history, also right
+        # before each listing ends (extra reads 5 / 1 min before expiry).
+        "markt": _market_snapshot(d),
     }
+
+
+def _market_snapshot(d: KickbaseData) -> list[dict[str, Any]]:
+    names = {m.id: m.name for m in d.managers}
+    far = datetime.max.replace(tzinfo=timezone.utc)
+    return [
+        {
+            "id": p.id,
+            "name": p.full_name,
+            "anbieter": names.get(p.seller_user_id or "", "Kickbase"),
+            "marktwert": round(p.market_value),
+            "preis": round(p.effective_price),
+            "gebote": p.offer_count,
+            "mein_gebot": round(p.my_offer_price) if p.my_offer_price else None,
+            "endet": _iso(p.expires_at),
+        }
+        for p in sorted(d.market, key=lambda p: p.expires_at or far)
+    ]
 
 
 def _sale_attrs(d: KickbaseData) -> dict[str, Any]:
@@ -145,7 +166,7 @@ def _upgrade_attrs(d: KickbaseData) -> dict[str, Any]:
                 "marktwert": round(u.player.market_value),
                 "gebot": round(u.bid),
                 "prognose": round(u.forecast),
-                "statt": u.replaces.full_name,
+                "statt": u.replaces_name,
                 "statt_prognose": round(u.replaces_forecast),
                 "plus_punkte": round(u.gain),
                 "endet": _iso(u.player.expires_at),

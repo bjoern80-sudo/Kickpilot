@@ -29,6 +29,7 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   Aufpreis immer gegen den MW zum Kaufzeitpunkt rechnen, nie gegen den heutigen MW.
 - Activity-Feed `/v4/leagues/{lid}/activitiesFeed?start=&max=`: `t:15` = Transfer
   (`byr`/`slr`, `trp`), `t:3` = Kickbase listet Spieler, `t:32` = Auto-Verkauf MVP.
+- `ofc` in der Marktliste zählt nur die EIGENEN Gebote (Konkurrenz kaufte mehrfach bei ofc 0/1 kurz vor Ablauf).
 - Activity-Feed t:15: `data.t` 1 = Kauf (`byr`), 2 = Verkauf (`slr`) – `byr`/`slr` sind
   Anzeigenamen (keine IDs!), `pi` Spieler, `pn` Nachname, `trp` Preis. 100 Einträge ≈ 4 Tage.
 - Manager-Transfers: `/v4/leagues/{lid}/managers/{uid}/transfer?start=0` → `it[]` mit
@@ -80,7 +81,11 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
 - Alle Gebote zusammen: Budget darf höchstens auf −30 % des Teamwerts fallen (Wert vom
   Nutzer „glaube ich“ – `AutoRules.maxDebtShareOfTeamValue`).
 - Automatik = Vorschläge + Sammelbestätigung; nie ohne Bestätigungsdialog ausführen.
-- Gebote: Gebot = MW × (1 + 75-%-Perzentil des Aufpreises des stärksten Konkurrenten + 1 Pp.).
+- Gebote: Gebot = MW bei Ablauf × (1 + Konkurrenz-Aufpreis + 1 Pp.). Konkurrenz-Aufpreis (`PremiumModel`) =
+  80-%-Perzentil (`winProbability`) der Aufpreise ALLER anderen Manager der letzten 21 Tage (< 10 Käufe → alle früheren,
+  < 3 → 3 %), Aufpreis gegen den MW zum Kaufzeitpunkt. MW bei Ablauf = MW + Anzahl 22-Uhr-Updates bis Ablauf × Tagestrend
+  (`expectedMarketValue`/`expected_market_value`). `ofc` zählt NUR eigene Gebote (geprüft 30.11./01.12.2026) – fremde
+  Gebote sind unsichtbar. Backtest: Aufpreis wandert mit (Tag d sieht nur Käufe vor d). (Nutzer, 01.12.2026)
   Nur wenn: fit, stabiler Anstieg (≥ 4 von 5 Tagen gestiegen) ODER Trendumkehr (Boden in den
   letzten 6 Tagen nach ≥ 5 % Rückgang, seitdem ≥ 2 Tage in Folge gestiegen), MW unter dem letzten Hochpunkt (Maximum vor der
   aktuellen Steigphase), erwarteter Verkaufswert nach 3 Tagen (Trend fortgeschrieben, gedeckelt
@@ -92,6 +97,8 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   sicherer, ob der Marktwert wie geschätzt steigt.
 - Verkauf an Kickbase bringt immer 100 % des Marktwerts (vom Nutzer bestätigt).
 - Freitags-Ausgleich: schwächste Spieler (Ø-Punkte) mit bestem Wertzuwachs zuerst, Top 11 zuletzt.
+- „Top 11“/Kern (`coreEleven`/`core_eleven`) = beste Startelf nach Ø-Punkten in einer erlaubten Formation
+  (`AutoRules.formations`/`FORMATIONS`: 3-4-3, 3-5-2, 4-2-4, 4-3-3, 4-4-2, 4-5-1, 5-3-2, 5-4-1), nicht die 11 besten ohne Positionen.
 
 ## Aufstellungs-Wächter (`LineupCheck.swift`, `lineup.py` – 1:1, Regeln in BEIDEN ändern)
 - Nur Hinweise, ändert die Aufstellung nie. Ligaregel (Nutzer, 28.11.2026): Die Aufstellung muss vor dem ERSTEN
@@ -113,7 +120,10 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
 - Prognose = (½ `ap` + ½ Ø der gespielten der letzten 4 abgeschlossenen Spieltage) × Einsatzquote (½ gespielt/4 + ½ Startelfquote `smc`/`smdc` aus `/players/{id}`, auch für den
   eigenen Kader, 6 h gecacht; fehlt `smc` → nur gespielt/4) × Gegner
   (Platz 1 −20 % … Platz 18 +20 %) × Heim 1,05 / Auswärts 0,95; angeschlagen ×0,5, sonst nicht fit = 0.
-- Verstärkung: Marktspieler (Ablauf heute, fit) mit Prognose ≥ schwächster Starter gleicher Position + 20;
+  Keine der letzten 4 Spieltage gespielt → Basis = `ap` (nicht 0), die niedrige Einsatzquote drückt die Prognose.
+- Verstärkung: Marktspieler (Ablauf heute, fit) mit Prognose ≥ schwächster Starter gleicher Position + 20 – bei
+  unvollständiger Startelf auch für den freien Platz (Position muss in eine Kickbase-Formation passen, Vergleich mit
+  dem besten passenden Bankspieler);
   Gebot = `recommended_bid`, gleiche Budget-/Kader-/Vereinsregeln. IMMER mit Bestätigung (Art `verstaerkung`).
 - Verkaufssignal (`TrendSale`/`trend_sales`): (1) sofort bei `st` 1 verletzt / 2 angeschlagen, auch Top 11, ohne
   MW-Verlauf; bei Unterschreiten der Mindestbesetzung gelistet, aber `sellable` = false. (2) außerhalb Top 11, MW 2 Tage

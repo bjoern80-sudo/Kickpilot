@@ -92,7 +92,8 @@ const INFO = {
     "Zu den Prüfzeiten sucht Kickpilot Kaufkandidaten: fit, Angebot endet heute, Marktwert stabil steigend " +
     "(4 von 5 Tagen) oder Trendumkehr, noch unter dem letzten Hochpunkt und erwarteter Gewinn nach 3 Tagen " +
     "mindestens 5 % bzw. 100.000 €. Kickbase aktualisiert die Marktwerte täglich um 22:00 Uhr – die Prüfung danach " +
-    "sieht schon die neuen Werte. Gebot = Marktwert + üblicher Aufpreis des stärksten Konkurrenten + 1 Prozentpunkt.\n\n" +
+    "sieht schon die neuen Werte. Gebot = Marktwert bei Ablauf (endet das Angebot nach 22 Uhr, mit dem erwarteten Update) + Aufpreis, mit dem " +
+    "du 80 % der Konkurrenzkäufe der letzten 21 Tage geschlagen hättest, + 1 Prozentpunkt.\n\n" +
     "Halbautomatisch: Vorschläge kommen aufs Handy, geboten wird erst nach deiner Bestätigung.\n" +
     "Vollautomatisch: Gebote werden ohne Rückfrage abgegeben, begrenzt durch Anzahl und Tagessumme aus den Einstellungen.",
   lineup:
@@ -732,7 +733,7 @@ class KickpilotCard extends HTMLElement {
     return `<div class="card s6">
       <div class="head"><div class="h"><ha-icon icon="mdi:cart-arrow-down"></ha-icon>Kaufvorschläge</div><span class="count">${items.length}</span></div>
       ${body}
-      <div class="foot">Vorschläge nur für Angebote, die heute enden · Stärkster Konkurrent: ${esc(a("staerkster_konkurrent") ?? "–")} (${pct(a("konkurrent_aufpreis_pct"))}) · Backtest ${a("backtest_trefferquote_pct") ?? "–"} % Treffer bei ${NUM.format(a("backtest_signale") ?? 0)} Signalen</div>
+      <div class="foot">Vorschläge nur für Angebote, die heute enden · Konkurrenz-Aufpreis ${pct(a("konkurrent_aufpreis_pct"))} (${esc(a("aufpreis_basis") ?? "–")}) · Backtest ${a("backtest_trefferquote_pct") ?? "–"} % Treffer bei ${NUM.format(a("backtest_signale") ?? 0)} Signalen</div>
     </div>`;
   }
 

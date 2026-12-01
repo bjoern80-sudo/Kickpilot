@@ -19,6 +19,35 @@ enum AutoRules {
     }
     /// Players that are never planned for sale (best by Ø points) – a full lineup.
     static let keepCore = 11
+    /// Formations allowed by Kickbase (defenders-midfielders-forwards, always 1 goalkeeper).
+    static let formations: [(Int, Int, Int)] = [(3, 4, 3), (3, 5, 2), (4, 2, 4), (4, 3, 3), (4, 4, 2), (4, 5, 1), (5, 3, 2), (5, 4, 1)]
+
+    private static func need(_ f: (Int, Int, Int)) -> [Int: Int] { [1: 1, 2: f.0, 3: f.1, 4: f.2] }
+
+    /// The core: best valid line-up by Ø points (positions respected, best formation).
+    /// Falls back to the top 11 by Ø points if the squad cannot field any formation.
+    static func coreEleven(_ squad: [Player]) -> Set<String> {
+        let byPos = Dictionary(grouping: squad, by: \.position)
+            .mapValues { $0.sorted { $0.averagePoints > $1.averagePoints } }
+        var best: (total: Double, xi: [Player])? = nil
+        for f in formations {
+            let need = need(f)
+            guard need.allSatisfy({ byPos[$0.key, default: []].count >= $0.value }) else { continue }
+            let xi = need.flatMap { byPos[$0.key, default: []].prefix($0.value) }
+            let total = xi.reduce(0) { $0 + $1.averagePoints }
+            if best == nil || total > best!.total { best = (total, xi) }
+        }
+        let xi = best?.xi ?? Array(squad.sorted { $0.averagePoints > $1.averagePoints }.prefix(keepCore))
+        return Set(xi.map(\.id))
+    }
+
+    /// Can one more player of `position` join starters with these counts per position
+    /// in some allowed formation?
+    static func canAdd(_ position: Int, to counts: [Int: Int]) -> Bool {
+        formations.contains { f in
+            need(f).allSatisfy { pos, n in counts[pos, default: 0] + (pos == position ? 1 : 0) <= n }
+        }
+    }
     /// Selling to Kickbase always pays 100 % of the market value (confirmed by the user).
     static let kickbaseSaleFactor = 1.0
     /// Margin on top of the strongest expected competitor bid (percentage points).
@@ -27,6 +56,12 @@ enum AutoRules {
     static let defaultOverpayPct = 3.0
     /// Minimum number of buys before a manager's profile counts.
     static let minSamples = 3
+    /// Bid premium = this percentile of what all rivals paid above the market value in the
+    /// last `premiumWindowDays` (≈ win probability; `ofc` only counts my own bids).
+    static let winProbability = 0.8
+    static let premiumWindowDays = 21
+    /// Fewer rival buys in the window → all earlier rival buys.
+    static let minPremiumSamples = 10
     /// Days of market value momentum used to judge a player.
     static let momentumDays = 3.0
     /// Planned holding period: sell after this many days of further growth.
@@ -139,6 +174,81 @@ struct BidderProfile: Identifiable {
             buysPerWeek = 0
         }
     }
+}
+
+// MARK: - Market premium
+
+struct MarketPremium: Hashable {
+    /// Premium above the market value needed to win (percent, without margin).
+    let pct: Double
+    let samples: Int
+    /// 0 = all earlier buys (the window had too few).
+    let windowDays: Int
+
+    var basis: String {
+        if samples == 0 { return "Standardwert" }
+        let span = windowDays > 0 ? "\(windowDays) Tage" : "alle"
+        return "\(Int(AutoRules.winProbability * 100))-%-Wert aus \(samples) Konkurrenzkäufen (\(span))"
+    }
+}
+
+/// What rivals paid above the market value valid at the purchase – moving with time.
+/// `at(_:)` only uses buys before the date, so the backtest sees what was known then.
+final class PremiumModel {
+    private let buys: [(date: Date, pct: Double)]
+    private var cache: [Date: MarketPremium] = [:]
+
+    init(transfers: [Transfer], history: [String: [MVPoint]], myUserId: String) {
+        buys = transfers.compactMap { t -> (date: Date, pct: Double)? in
+            guard let buyer = t.buyerId, buyer != myUserId,
+                  let h = history[t.playerId], let mv = marketValue(in: h, at: t.date), mv > 0 else { return nil }
+            return (t.date, (t.price / mv - 1) * 100)
+        }
+        .sorted { $0.date < $1.date }
+    }
+
+    func at(_ date: Date) -> MarketPremium {
+        if let c = cache[date] { return c }
+        let start = date.addingTimeInterval(-Double(AutoRules.premiumWindowDays) * 86_400)
+        let before = buys.filter { $0.date < date }.map(\.pct)
+        let recent = buys.filter { $0.date >= start && $0.date < date }.map(\.pct)
+        let result: MarketPremium
+        if recent.count >= AutoRules.minPremiumSamples {
+            result = MarketPremium(pct: percentile(recent, AutoRules.winProbability) ?? 0,
+                                   samples: recent.count, windowDays: AutoRules.premiumWindowDays)
+        } else if before.count >= AutoRules.minSamples {
+            result = MarketPremium(pct: percentile(before, AutoRules.winProbability) ?? 0,
+                                   samples: before.count, windowDays: 0)
+        } else {
+            result = MarketPremium(pct: AutoRules.defaultOverpayPct, samples: 0, windowDays: 0)
+        }
+        cache[date] = result
+        return result
+    }
+}
+
+/// Number of daily 22:00 market value updates in (start, end].
+func marketValueUpdates(from start: Date, to end: Date) -> Int {
+    guard end > start else { return 0 }
+    let cal = AutoRules.berlin
+    var day = cal.startOfDay(for: start)
+    var count = 0
+    while day <= end {
+        if let update = cal.date(bySettingHour: AutoRules.marketValueUpdateHour, minute: 0, second: 0, of: day),
+           update > start, update <= end {
+            count += 1
+        }
+        guard let next = cal.date(byAdding: .day, value: 1, to: day) else { break }
+        day = next
+    }
+    return count
+}
+
+/// Market value valid when the listing ends: + the daily trend for every 22:00 update
+/// before then (bids are compared with the value at expiry).
+func expectedMarketValue(_ p: Player, dailyGain: Double, now: Date) -> Double {
+    guard let end = p.expiresAt else { return p.marketValue }
+    return max(0, p.marketValue + Double(marketValueUpdates(from: now, to: end)) * dailyGain)
 }
 
 // MARK: - Trend & peaks
@@ -304,7 +414,8 @@ struct BacktestResult: Hashable {
     var steady = BacktestStats()
     var reversal = BacktestStats()
 
-    static func run(histories: [[MVPoint]], premiumPct: Double) -> BacktestResult {
+    /// The premium moves with time: on day d only rival buys before d count.
+    static func run(histories: [[MVPoint]], premiums: PremiumModel) -> BacktestResult {
         var r = BacktestResult()
         let hold = Int(AutoRules.holdDays)
         for h in histories where h.count > 30 {
@@ -312,7 +423,8 @@ struct BacktestResult: Hashable {
             guard firstDay < h.count - hold else { continue }
             for d in firstDay..<(h.count - hold) {
                 guard let t = TrendEvaluation.evaluate(Array(h[0...d])) else { continue }
-                let bid = roundBid(t.current * (1 + premiumPct / 100))
+                let premium = premiums.at(h[d].date).pct + AutoRules.bidMarginPct
+                let bid = roundBid(t.current * (1 + premium / 100))
                 guard case .ok = BidCheck.check(t, bid: bid, isFit: true) else { continue }
                 let sold = h[d + hold].value
                 r.all.add(bid: bid, sold: sold, target: t.expectedSale)
@@ -334,9 +446,9 @@ struct BuyProposal: Identifiable, Hashable {
     let bid: Double
     /// Market value growth over `AutoRules.momentumDays` in percent.
     let momentumPct: Double
-    /// Strongest expected competitor premium in percent (and who).
+    /// Premium needed to beat the rivals in percent (and what it is based on).
     let competitorPct: Double
-    let competitorName: String
+    let premiumBasis: String
     /// Expected sale value (capped at the last peak) minus the bid.
     let expectedGain: Double
     let trend: TrendEvaluation
@@ -374,14 +486,20 @@ struct AutoPlan {
     var budgetAfterSales: Double = 0
     /// Budget minus open bids ending before the deadline (basis of the Friday balance).
     var committedBudget: Double = 0
-    /// Expected premium of the strongest competitor (percent) and who it is.
+    /// Premium needed to beat the rivals (percent) and what it is based on.
     var competitorPct: Double = AutoRules.defaultOverpayPct
-    var competitorName = "–"
+    var premiumBasis = "–"
+    /// Daily market value trend of market players (for the value at expiry).
+    var dailyGain: [String: Double] = [:]
+    var created = Date()
     var backtest = BacktestResult()
 
-    /// Bid the model would place on this player (same formula as for proposals).
+    /// Bid the model would place on this player (same formula as for proposals): premium on
+    /// the market value valid at expiry (listings ending after 22:00 see the next update),
+    /// never below the asking price.
     func recommendedBid(for p: Player) -> Double {
-        roundBid(max(p.marketValue * (1 + (competitorPct + AutoRules.bidMarginPct) / 100), p.effectivePrice))
+        let mv = expectedMarketValue(p, dailyGain: dailyGain[p.id] ?? 0, now: created)
+        return roundBid(max(mv * (1 + (competitorPct + AutoRules.bidMarginPct) / 100), p.effectivePrice))
     }
     /// My open bids on players whose auction ends before the deadline.
     var openBids: Double = 0
@@ -404,6 +522,7 @@ enum AutoPlanner {
         now: Date = Date()
     ) -> AutoPlan {
         var plan = AutoPlan()
+        plan.created = now
         plan.deadline = AutoRules.nextDeadline(after: now)
         // Open bids that may still win before the deadline count as already spent.
         plan.openBids = market
@@ -419,13 +538,13 @@ enum AutoPlanner {
         plan.allOpenBids = market.compactMap(\.myOfferPrice).reduce(0, +)
         plan.globalLimit = max(0, budget - plan.allOpenBids + plan.debtLimit)
 
-        // Strongest competitor (other managers) – their typical high premium.
-        let rivals = profiles.filter { $0.id != myUserId }
-        let strongest = rivals.max { $0.expectedOverpay < $1.expectedOverpay }
-        let competitorPct = strongest?.expectedOverpay ?? AutoRules.defaultOverpayPct
-        let competitorName = strongest?.name ?? "–"
+        // Premium needed to beat the rivals: what they paid recently (all of them, moving).
+        let premiums = PremiumModel(transfers: transfers, history: history, myUserId: myUserId)
+        let marketPremium = premiums.at(now)
+        let competitorPct = marketPremium.pct
+        let premiumBasis = marketPremium.basis
         plan.competitorPct = competitorPct
-        plan.competitorName = competitorName
+        plan.premiumBasis = premiumBasis
 
         // Players I already bid on may still join the squad.
         let pending = market.filter { $0.myOfferPrice != nil }
@@ -433,19 +552,20 @@ enum AutoPlanner {
         var perClub = Dictionary(grouping: squad + pending, by: \.teamId).mapValues(\.count)
         var globalRemaining = plan.globalLimit
 
-        plan.backtest = BacktestResult.run(
-            histories: Array(history.values),
-            premiumPct: competitorPct + AutoRules.bidMarginPct
-        )
+        plan.backtest = BacktestResult.run(histories: Array(history.values), premiums: premiums)
 
         // Evaluate every market player (not my own listings); best expected profit first.
-        let evaluated: [(Player, TrendEvaluation, Double, BidCheck)] = market.compactMap { p in
-            guard p.sellerUserId != myUserId, p.marketValue > 0 else { return nil }
+        var trends: [(Player, TrendEvaluation)] = []
+        for p in market where p.sellerUserId != myUserId && p.marketValue > 0 {
             let h = historyWithCurrent(history[p.id] ?? [], current: p.marketValue, now: now)
             guard let t = TrendEvaluation.evaluate(h) else {
                 plan.skipped.append(.init(player: p, reason: "kein Marktwertverlauf"))
-                return nil
+                continue
             }
+            plan.dailyGain[p.id] = t.dailyGain
+            trends.append((p, t))
+        }
+        let evaluated: [(Player, TrendEvaluation, Double, BidCheck)] = trends.map { p, t in
             // Odd amount just above a round number beats "round" bids of others.
             let bid = plan.recommendedBid(for: p)
             return (p, t, bid, BidCheck.check(t, bid: bid, isFit: p.isFit))
@@ -484,7 +604,7 @@ enum AutoPlanner {
             } else {
                 plan.buys.append(.init(
                     player: p, bid: bid, momentumPct: momentum,
-                    competitorPct: competitorPct, competitorName: competitorName,
+                    competitorPct: competitorPct, premiumBasis: premiumBasis,
                     expectedGain: expectedGain, trend: trend, afterDeadline: afterDeadline
                 ))
                 squadCount += 1
@@ -494,8 +614,8 @@ enum AutoPlanner {
         }
         plan.buys.sort { $0.expectedGain > $1.expectedGain }
 
-        // Friday balance: sell the players outside the best 11 (Ø points) first.
-        let core = Set(squad.sorted { $0.averagePoints > $1.averagePoints }.prefix(AutoRules.keepCore).map(\.id))
+        // Friday balance: sell the players outside the best line-up (Ø points) first.
+        let core = AutoRules.coreEleven(squad)
         plan.sales = saleProposals(
             budget: committedBudget, squad: squad, core: core, myUserId: myUserId,
             transfers: transfers, history: history, now: now
@@ -581,11 +701,13 @@ struct InjuryAlert: Identifiable, Hashable {
     /// Own players newly reported injured since the last check (`knownInjured`).
     static func alerts(squad: [Player], knownInjured: Set<String>) -> [InjuryAlert] {
         let byAvg = squad.sorted { $0.averagePoints > $1.averagePoints }
-        let core = Set(byAvg.prefix(AutoRules.keepCore).map(\.id))
-        let perPosition = Dictionary(grouping: squad, by: \.position).mapValues(\.count)
+        let core = AutoRules.coreEleven(squad)
+        var perPosition = Dictionary(grouping: squad, by: \.position).mapValues(\.count)
         return byAvg.filter { $0.status == injuredStatus && !knownInjured.contains($0.id) }.map { p in
             let minimum = AutoRules.minPerPosition[p.position] ?? 0
             let sellable = perPosition[p.position, default: 0] > minimum
+            // Two injured players of one position must not both be sold below the minimum.
+            if sellable { perPosition[p.position, default: 0] -= 1 }
             return InjuryAlert(
                 player: p, proceeds: p.marketValue * AutoRules.kickbaseSaleFactor, sellable: sellable,
                 reason: sellable ? "" : "Mindestbesetzung (\(minimum) \(p.positionName))",
@@ -662,7 +784,9 @@ enum PointsForecast {
             share = 1; base = avg
         } else {
             share = Double(played.count) / Double(window.count)
-            base = played.isEmpty ? 0 : 0.5 * avg + 0.5 * played.reduce(0, +) / Double(played.count)
+            // No recent games: the low share already says so – keep the season average as base
+            // (otherwise e.g. a starter back from injury would always be forecast 0).
+            base = played.isEmpty ? avg : 0.5 * avg + 0.5 * played.reduce(0, +) / Double(played.count)
         }
         if let rate = form?.startRate { share = window.isEmpty ? rate : 0.5 * share + 0.5 * rate }
         let mid = Double(ForecastRules.leagueSize + 1) / 2
@@ -678,42 +802,77 @@ struct UpgradeProposal: Identifiable, Hashable {
     let player: Player
     let bid: Double
     let forecast: Double
-    let replaces: Player
+    /// Starter being replaced – or, for a free starting slot, the bench player who would
+    /// fill it otherwise (nil: nobody, the slot stays empty).
+    let replaces: Player?
     let replacesForecast: Double
+    /// Fills a free slot of an incomplete starting eleven instead of replacing a starter.
+    let fillsGap: Bool
     let afterDeadline: Bool
     var gain: Double { forecast - replacesForecast }
     var id: String { player.id }
+    var replacesName: String {
+        guard let r = replaces else { return "leerem Startelf-Platz" }
+        return fillsGap ? "Bankspieler \(r.fullName)" : r.fullName
+    }
 
-    /// Market players that clearly beat my weakest starter of the same position (sporting buys).
+    /// Market players that clearly beat my weakest starter of the same position, or fill a free
+    /// slot of an incomplete starting eleven better than my best bench player (sporting buys).
     /// Same budget rules as the trading buys. Read-only. Same as upgrade_proposals in planner.py.
     static func proposals(plan: AutoPlan, squad: [Player], market: [Player], myUserId: String,
                           forecasts: [String: Double], now: Date = Date()) -> [UpgradeProposal] {
         let starters = squad.filter { $0.lineupSlot != nil }
+        let bench = squad.filter { $0.lineupSlot == nil }
+        var counts = Dictionary(grouping: starters, by: \.position).mapValues(\.count)
+        var freeSlots = max(0, AutoRules.keepCore - starters.count)
         let taken = Set(plan.buys.map(\.player.id))
         var globalRemaining = plan.globalLimit - plan.totalBids
         var squadCount = squad.count + plan.buys.count
         var perClub = Dictionary(grouping: squad + plan.buys.map(\.player), by: \.teamId).mapValues(\.count)
         func fc(_ p: Player) -> Double { forecasts[p.id] ?? 0 }
+        // Best bench player that could take a free slot anyway (any position that fits a formation).
+        let filler = freeSlots > 0
+            ? bench.filter { AutoRules.canAdd($0.position, to: counts) }.max { fc($0) < fc($1) }
+            : nil
 
-        var candidates: [(Double, Player, Player)] = []
+        var candidates: [(gain: Double, player: Player, replaces: Player?, gap: Bool)] = []
         for p in market {
             guard !taken.contains(p.id), p.myOfferPrice == nil, p.sellerUserId != myUserId, p.isFit,
                   let ends = p.expiresAt, AutoRules.berlin.isDate(ends, inSameDayAs: now) else { continue }
-            let same = starters.filter { $0.position == p.position }
-            guard let weakest = same.min(by: { fc($0) < fc($1) }) else { continue }
-            let gain = fc(p) - fc(weakest)
-            if gain >= ForecastRules.upgradeMinGain { candidates.append((gain, p, weakest)) }
+            var best: (gain: Double, replaces: Player?, gap: Bool)? = nil
+            if let weakest = starters.filter({ $0.position == p.position }).min(by: { fc($0) < fc($1) }) {
+                best = (fc(p) - fc(weakest), weakest, false)
+            }
+            if freeSlots > 0, AutoRules.canAdd(p.position, to: counts) {
+                let gain = fc(p) - (filler.map(fc) ?? 0)
+                if best == nil || gain > best!.gain { best = (gain, filler, true) }
+            }
+            if let best, best.gain >= ForecastRules.upgradeMinGain {
+                candidates.append((best.gain, p, best.replaces, best.gap))
+            }
         }
         var result: [UpgradeProposal] = []
         var replaced = Set<String>()
-        for (_, p, weakest) in candidates.sorted(by: { $0.0 > $1.0 }) where !replaced.contains(weakest.id) {
+        for c in candidates.sorted(by: { $0.gain > $1.gain }) {
+            let p = c.player
+            if c.gap {
+                guard freeSlots > 0, AutoRules.canAdd(p.position, to: counts) else { continue }
+            } else if let r = c.replaces, replaced.contains(r.id) {
+                continue
+            }
             let bid = plan.recommendedBid(for: p)
             let afterDeadline = (p.expiresAt ?? .distantFuture) > plan.deadline
             guard squadCount < AutoRules.maxSquadSize, perClub[p.teamId, default: 0] < AutoRules.maxPerClub,
                   bid <= globalRemaining else { continue }
-            result.append(.init(player: p, bid: bid, forecast: fc(p), replaces: weakest,
-                                replacesForecast: fc(weakest), afterDeadline: afterDeadline))
-            replaced.insert(weakest.id)
+            result.append(.init(player: p, bid: bid, forecast: fc(p), replaces: c.replaces,
+                                replacesForecast: c.replaces.map(fc) ?? 0, fillsGap: c.gap,
+                                afterDeadline: afterDeadline))
+            if c.gap {
+                freeSlots -= 1
+                counts[p.position, default: 0] += 1
+            } else if let r = c.replaces {
+                replaced.insert(r.id)
+            }
             squadCount += 1
             perClub[p.teamId, default: 0] += 1
             globalRemaining -= bid
@@ -757,7 +916,7 @@ struct TrendSale: Identifiable, Hashable {
 
     static func signals(squad: [Player], history: [String: [MVPoint]], now: Date = Date()) -> [TrendSale] {
         let byAvg = squad.sorted { $0.averagePoints > $1.averagePoints }
-        let core = Set(byAvg.prefix(AutoRules.keepCore).map(\.id))
+        let core = AutoRules.coreEleven(squad)
         var perPosition = Dictionary(grouping: squad, by: \.position).mapValues(\.count)
         var result: [TrendSale] = []
         // 1. Status signals (injured first, then doubtful; weakest Ø first within a status).

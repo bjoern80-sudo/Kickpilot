@@ -135,7 +135,7 @@ struct AutoTransferView: View {
     private func buySection(_ plan: AutoPlan) -> some View {
         Card(title: "Gebotsvorschläge",
              detail: plan.buys.isEmpty ? nil : "\(plan.buys.count)",
-             info: "Spieler mit stabilem Anstieg (4 von 5 Tagen) oder Trendumkehr nach einem Boden, noch unter dem letzten Hochpunkt, mit erwartetem Gewinn nach \(Int(AutoRules.holdDays)) Tagen von mindestens \(Fmt.eur(AutoRules.minProfit)) bzw. \(Int(AutoRules.minProfitPct)) %. Gebot knapp über dem üblichen Aufpreis von \(plan.competitorName) (\(Fmt.pct(plan.competitorPct, signed: true))). Vorschläge erscheinen erst am Ablauftag des Angebots.") {
+             info: "Spieler mit stabilem Anstieg (4 von 5 Tagen) oder Trendumkehr nach einem Boden, noch unter dem letzten Hochpunkt, mit erwartetem Gewinn nach \(Int(AutoRules.holdDays)) Tagen von mindestens \(Fmt.eur(AutoRules.minProfit)) bzw. \(Int(AutoRules.minProfitPct)) %. Gebot = Marktwert bei Ablauf (Angebote nach 22 Uhr mit dem erwarteten Update) + Konkurrenz-Aufpreis \(Fmt.pct(plan.competitorPct, signed: true)) (\(plan.premiumBasis)) + \(Int(AutoRules.bidMarginPct)) Pp. Vorschläge erscheinen erst am Ablauftag des Angebots.") {
                 Button("Ausgewählte Gebote abgeben …") { confirmBuys = true }
                     .buttonStyle(.borderedProminent)
                     .disabled(chosenBuys.isEmpty || executing)
@@ -259,7 +259,7 @@ struct AutoTransferView: View {
     private var upgradeSection: some View {
         Card(title: "Verstärkungen für die Startelf",
              detail: state.forecastMatchday.map { "\($0). Spieltag" },
-             info: "Prognose: ½ Saison-Ø + ½ Ø der letzten 4 Spieltage × Einsatzquote (½ Einsätze der letzten 4 Spieltage + ½ Startelfquote der Saison), angepasst an den Gegner (±20 %) und Heim/Auswärts (±5 %). Vorgeschlagen werden Marktspieler mit heutigem Ablauf, die mindestens \(Int(ForecastRules.upgradeMinGain)) Punkte mehr bringen als dein schwächster Starter derselben Position.") {
+             info: "Prognose: ½ Saison-Ø + ½ Ø der letzten 4 Spieltage × Einsatzquote (½ Einsätze der letzten 4 Spieltage + ½ Startelfquote der Saison), angepasst an den Gegner (±20 %) und Heim/Auswärts (±5 %). Vorgeschlagen werden Marktspieler mit heutigem Ablauf, die mindestens \(Int(ForecastRules.upgradeMinGain)) Punkte mehr bringen als dein schwächster Starter derselben Position – oder, wenn deine Startelf unvollständig ist, als dein bester Bankspieler auf dem freien Platz.") {
             VStack(alignment: .leading, spacing: 6) {
                 if state.upgrades.isEmpty {
                     Text("Kein Marktspieler mit heutigem Ablauf bringt laut Prognose mindestens \(Int(ForecastRules.upgradeMinGain)) Punkte mehr als dein schwächster Starter.")
@@ -269,7 +269,7 @@ struct AutoTransferView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(u.player.fullName) (\(u.player.positionName))").fontWeight(.semibold)
-                            Text("Prognose \(Int(u.forecast.rounded())) statt \(u.replaces.fullName) (\(Int(u.replacesForecast.rounded()))) · +\(Int(u.gain.rounded())) Pkt.")
+                            Text("Prognose \(Int(u.forecast.rounded())) statt \(u.replacesName) (\(Int(u.replacesForecast.rounded()))) · +\(Int(u.gain.rounded())) Pkt.")
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
@@ -409,7 +409,7 @@ struct AutoTransferView: View {
             .sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
         Card(title: "Deine offenen Gebote",
              detail: bids.isEmpty ? nil : "\(bids.count)",
-             info: "Einschätzung gegen das erwartete Höchstgebot von \(plan.competitorName) (\(Fmt.pct(plan.competitorPct, signed: true)) über dem Marktwert).") {
+             info: "Einschätzung gegen den Konkurrenz-Aufpreis von \(Fmt.pct(plan.competitorPct, signed: true)) über dem Marktwert bei Ablauf (\(plan.premiumBasis)).") {
             if bids.isEmpty {
                 Text("Du hast aktuell keine offenen Gebote.").foregroundColor(.secondary)
             } else {
@@ -462,7 +462,7 @@ struct AutoTransferView: View {
 
     private var profileSection: some View {
         Card(title: "Bieterprofile",
-             info: "Aufpreis gegenüber dem Marktwert am Kauftag, ausgewertet aus den geladenen Transfers. Daraus ergibt sich der stärkste Konkurrent und dein empfohlenes Gebot.") {
+             info: "Aufpreis gegenüber dem Marktwert am Kauftag, ausgewertet aus den geladenen Transfers. Dein empfohlenes Gebot nutzt die Käufe aller Konkurrenten der letzten 21 Tage (80-%-Wert).") {
             Table(state.bidderProfiles) {
                 TableColumn("Manager") { p in
                     Text(p.id == state.myUserId ? "\(p.name) (du)" : p.name)

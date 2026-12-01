@@ -54,13 +54,13 @@ Startelf auf dem Spielfeld und die Ersatzbank.
 | **Kaufvorschläge** | Zu festen Prüfzeiten sucht Kickpilot Spieler auf dem Transfermarkt, deren Marktwert voraussichtlich steigt, und schlägt ein passendes Gebot vor. |
 | **Aufstellungs-Wächter** | Die Aufstellung muss vor dem ersten Anpfiff des Spieltags stehen (meist Freitag 20:30 Uhr) und gilt dann für den ganzen Spieltag. Vorher prüft Kickpilot deine Startelf: alle 11 Plätze besetzt, alle fit, Verein spielt an diesem Spieltag. Bei einem Problem kommt eine Push-Nachricht mit dem besten fitten Ersatz von der Bank (Standard: 2 Stunden vorher). Tipps zeigen Bankspieler, die im Schnitt deutlich mehr Punkte holen. Die Aufstellung änderst du selbst in der Kickbase-App. |
 | **Punkteprognose** | Erwartete Punkte jedes Spielers am nächsten Spieltag: halb Saison-Ø, halb Ø der letzten 4 Spieltage, mal Einsatzquote (halb Einsätze der letzten 4 Spieltage, halb Startelfquote der Saison laut Kickbase), angepasst an den Tabellenplatz des Gegners (±20 %) und Heim/Auswärts (±5 %). Steht in der Karte bei Startelf und Bank. |
-| **Verstärkungen** | Zu den Prüfzeiten schlägt Kickpilot Gebote auf Marktspieler vor, die laut Prognose mindestens 20 Punkte mehr bringen als dein schwächster Starter derselben Position. Es gelten dieselben Budgetregeln wie bei den Kaufvorschlägen. Immer mit Bestätigung, auch in der Vollautomatik. |
+| **Verstärkungen** | Zu den Prüfzeiten schlägt Kickpilot Gebote auf Marktspieler vor, die laut Prognose mindestens 20 Punkte mehr bringen als dein schwächster Starter derselben Position. Ist deine Startelf unvollständig, schlägt Kickpilot auch Spieler für den freien Platz vor (verglichen mit deinem besten Bankspieler, der passen würde). Es gelten dieselben Budgetregeln wie bei den Kaufvorschlägen. Immer mit Bestätigung, auch in der Vollautomatik. |
 | **Verkaufssignale** | Verletzte und angeschlagene Spieler sofort – auch aus deiner Top 11 –, außerdem Spieler außerhalb deiner Top 11, deren Marktwert seit 2 Tagen fällt und mindestens 3 % unter dem 14-Tage-Hoch liegt. Die Liste zeigt den aktuellen Wert und deinen Gewinn bzw. Verlust seit dem Kauf; die Mindestbesetzung bleibt erhalten. Verkauf immer mit Bestätigung. |
 | **Konkurrenz-Radar** | Alle Manager mit Punkten, Abstand zum Ersten, Spieltagspunkten, Teamwert und verletzten oder gesperrten Spielern in ihrer Startelf. |
 | **Kapitalplan** | Budget + Teamwert, Zuwachs pro Tag (Ø 14 Tage) und Hochrechnung zur Winterpause und zum Saisonende, dazu die Kaufkraft. |
 | **Spieltags-Rückblick** | Nach dem letzten Spiel eines Spieltags: deine Punkte und Plätze, Abstand zum Ersten, die beste mögliche Startelf aus deinem Kader und die Marktwert-Bilanz deiner Käufe der letzten 7 Tage. |
 | **Verletzungs-Warnung** | Wird einer deiner Spieler als verletzt gemeldet, kommt sofort eine Push-Nachricht mit Verkaufsvorschlag. Verletzte Spieler verlieren meist an Wert, und Kickbase aktualisiert die Marktwerte erst um 22:00 Uhr: Bis dahin bringt der Verkauf noch den heutigen Marktwert. Verkauft wird nur nach deinem Tipp auf **Verkaufen bestätigen**, auch in der Vollautomatik. Die Mindestbesetzung (1 Torhüter, 3 Abwehrspieler, 1 Stürmer) bleibt immer erhalten. |
-| **Freitags-Ausgleich** | Ist dein Budget vor Freitag 20:30 Uhr im Minus, schlägt Kickpilot Verkäufe vor. Schwache Spieler mit gutem Wertzuwachs gehen zuerst, deine Top 11 zuletzt. |
+| **Freitags-Ausgleich** | Ist dein Budget vor Freitag 20:30 Uhr im Minus, schlägt Kickpilot Verkäufe vor. Schwache Spieler mit gutem Wertzuwachs gehen zuerst, deine Top 11 zuletzt. „Top 11“ heißt überall: die beste Startelf nach Ø-Punkten in einer erlaubten Formation (Positionen zählen). |
 | **Push-Nachrichten** | Vorschläge, Warnungen und Ergebnisse gehen an die Benachrichtigungsziele, die du auswählst, z. B. die Companion-App auf dem iPhone. Bestätigen und Ablehnen geht direkt aus der Nachricht. |
 | **Halb- oder vollautomatisch** | Standard ist halbautomatisch: nichts passiert ohne deine Bestätigung. Die Vollautomatik musst du ausdrücklich einschalten, und sie hat Grenzen pro Prüfung und Tag. |
 | **Trockenlauf** | Zum Ausprobieren: Kickpilot schreibt nur ins Logbuch, was es tun würde, und führt nichts aus. |
@@ -79,8 +79,12 @@ Ein Spieler kommt nur dann als Kaufvorschlag in Frage, wenn alles davon zutrifft
 - Der erwartete Verkaufswert nach 3 Tagen liegt mindestens 5 % (mindestens 100.000 €) über dem Gebot.
 - Das Angebot läuft **heute** ab. Erst dann ist sicher genug, ob der Marktwert wie geschätzt steigt.
 
-Die Gebotshöhe richtet sich nach dem Verhalten deiner Mitspieler: Marktwert plus der Aufpreis, den der
-stärkste Konkurrent in deiner Liga üblicherweise zahlt (75-%-Perzentil), plus 1 Prozentpunkt.
+Die Gebotshöhe richtet sich nach dem Verhalten deiner Mitspieler: Kickpilot schaut, wie viel Aufpreis alle anderen
+Manager deiner Liga in den letzten 21 Tagen über dem Marktwert gezahlt haben, und nimmt den Wert, mit dem du 80 %
+dieser Käufe geschlagen hättest, plus 1 Prozentpunkt. Gerechnet wird gegen den Marktwert bei Ablauf: Endet ein
+Angebot nach dem Marktwert-Update um 22 Uhr, schätzt Kickpilot den neuen Wert aus dem Trend.
+Fremde Gebote sind bei Kickbase nicht sichtbar – die angezeigte Gebotsanzahl zählt nur deine eigenen.
+Der Backtest nutzt für jeden Tag nur den Aufpreis, der an diesem Tag schon bekannt war.
 
 ### Ligaregeln
 
