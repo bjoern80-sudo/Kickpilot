@@ -1,5 +1,11 @@
 # Kickpilot (Kickbase-Begleiter für macOS) – Projektnotizen für Claude
 
+## Arbeitsablauf (zwei Macs)
+- Abgleich zwischen zwei Macs über GitHub Desktop. Zu Beginn jeder Sitzung als Allererstes fragen, ob in
+  GitHub Desktop „Fetch origin“ und „Pull origin“ ausgeführt wurden, und erst danach arbeiten.
+- Wenn ich das Ende der Arbeit ankündige, alle Änderungen mit einer verständlichen deutschen Commit-Nachricht
+  committen und mich daran erinnern, in GitHub Desktop „Push origin“ zu klicken.
+
 Native SwiftUI-App (macOS 13+, Swift Package, keine Fremdabhängigkeiten) für das
 Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
 (geprüfter Stand: Commit 13832cb).
