@@ -29,6 +29,11 @@ PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SELECT, Platform.S
 SERVICE_REFRESH_PLAN = "plan_aktualisieren"
 SERVICE_SEND = "vorschlaege_senden"
 SERVICE_EXECUTE = "vorschlaege_ausfuehren"
+SERVICE_BID = "gebot_abgeben"
+SERVICE_WITHDRAW = "gebot_zurueckziehen"
+SERVICE_SELL = "spieler_verkaufen"
+SERVICE_LINEUP = "aufstellung_setzen"
+SINGLE_SERVICES = (SERVICE_BID, SERVICE_WITHDRAW, SERVICE_SELL, SERVICE_LINEUP)
 
 KIND = vol.In([KIND_BUYS, KIND_SALES, KIND_UPGRADE, KIND_TREND])
 
@@ -124,6 +129,42 @@ def _register_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(f"Auftrag {token} ist nicht (mehr) gültig")
         return {"protokoll": logs}
 
+    def _single(action: str):
+        """REAL transactions unless dry run is on. One league only (the first loaded)."""
+
+        async def handler(call: ServiceCall) -> ServiceResponse:
+            autos = _automations(hass)
+            if not autos:
+                raise ServiceValidationError("Keine Kickbase-Liga geladen")
+            a = autos[0]
+            pid = call.data.get("spieler_id")
+            if action == SERVICE_BID:
+                log = await a.async_bid(pid, call.data["betrag"])
+            elif action == SERVICE_WITHDRAW:
+                log = await a.async_withdraw(pid)
+            elif action == SERVICE_SELL:
+                log = await a.async_sell(pid)
+            else:
+                log = await a.async_set_lineup(call.data["formation"], call.data["spieler_ids"])
+            return {"protokoll": log}
+
+        return handler
+
+    single_schemas = {
+        SERVICE_BID: vol.Schema(
+            {vol.Required("spieler_id"): cv.string, vol.Required("betrag"): vol.All(vol.Coerce(int), vol.Range(min=1))}
+        ),
+        SERVICE_WITHDRAW: vol.Schema({vol.Required("spieler_id"): cv.string}),
+        SERVICE_SELL: vol.Schema({vol.Required("spieler_id"): cv.string}),
+        SERVICE_LINEUP: vol.Schema(
+            {vol.Required("formation"): cv.string, vol.Required("spieler_ids"): vol.All(cv.ensure_list, [cv.string])}
+        ),
+    }
+    for name, schema in single_schemas.items():
+        hass.services.async_register(
+            DOMAIN, name, _single(name), schema=schema, supports_response=SupportsResponse.OPTIONAL
+        )
+
     hass.services.async_register(DOMAIN, SERVICE_REFRESH_PLAN, _refresh_plan)
     hass.services.async_register(
         DOMAIN,
@@ -149,6 +190,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: KickbaseConfigEntry) ->
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and len(hass.config_entries.async_loaded_entries(DOMAIN)) <= 1:
-        for service in (SERVICE_REFRESH_PLAN, SERVICE_SEND, SERVICE_EXECUTE):
+        for service in (SERVICE_REFRESH_PLAN, SERVICE_SEND, SERVICE_EXECUTE, *SINGLE_SERVICES):
             hass.services.async_remove(DOMAIN, service)
     return unloaded

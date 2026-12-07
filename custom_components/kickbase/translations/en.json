@@ -163,6 +163,9 @@
       },
       "capital": {
         "name": "Capital"
+      },
+      "rival_squads": {
+        "name": "Rival squads"
       }
     },
     "binary_sensor": {
@@ -221,6 +224,54 @@
         "art": {
           "name": "Kind",
           "description": "Buys or sales"
+        }
+      }
+    },
+    "gebot_abgeben": {
+      "name": "Place bid",
+      "description": "Bids on a transfer market player (or raises your own bid). Checks minus limit, daily limit, squad size and club limit. REAL transaction unless dry run is on.",
+      "fields": {
+        "spieler_id": {
+          "name": "Player ID",
+          "description": "ID from the market attribute of the buy proposals"
+        },
+        "betrag": {
+          "name": "Amount",
+          "description": "Bid in euros"
+        }
+      }
+    },
+    "gebot_zurueckziehen": {
+      "name": "Withdraw bid",
+      "description": "Withdraws your own bid on a player. REAL transaction unless dry run is on.",
+      "fields": {
+        "spieler_id": {
+          "name": "Player ID",
+          "description": "Player with your own bid"
+        }
+      }
+    },
+    "spieler_verkaufen": {
+      "name": "Sell player",
+      "description": "Sells one of your players to Kickbase immediately (100 % market value). Keeps the minimum per position. REAL transaction unless dry run is on.",
+      "fields": {
+        "spieler_id": {
+          "name": "Player ID",
+          "description": "Player from your squad"
+        }
+      }
+    },
+    "aufstellung_setzen": {
+      "name": "Set lineup",
+      "description": "Replaces the starting eleven: formation and exactly 11 players from your squad matching it. REAL unless dry run is on.",
+      "fields": {
+        "formation": {
+          "name": "Formation",
+          "description": "e.g. 4-4-2"
+        },
+        "spieler_ids": {
+          "name": "Player IDs",
+          "description": "The 11 starters"
         }
       }
     }

@@ -30,3 +30,51 @@ vorschlaege_ausfuehren:
             - verstaerkung
             - abwaertstrend
           translation_key: art
+
+gebot_abgeben:
+  fields:
+    spieler_id:
+      required: true
+      example: "2687"
+      selector:
+        text:
+    betrag:
+      required: true
+      example: 5000000
+      selector:
+        number:
+          min: 1
+          max: 500000000
+          mode: box
+          unit_of_measurement: "€"
+
+gebot_zurueckziehen:
+  fields:
+    spieler_id:
+      required: true
+      example: "2687"
+      selector:
+        text:
+
+spieler_verkaufen:
+  fields:
+    spieler_id:
+      required: true
+      example: "2687"
+      selector:
+        text:
+
+aufstellung_setzen:
+  fields:
+    formation:
+      required: true
+      example: "4-4-2"
+      selector:
+        select:
+          options: ["3-4-3", "3-5-2", "4-2-4", "4-3-3", "4-4-2", "4-5-1", "5-3-2", "5-4-1"]
+    spieler_ids:
+      required: true
+      example: '["6160", "11255", "4606", "10112"]'
+      selector:
+        text:
+          multiple: true

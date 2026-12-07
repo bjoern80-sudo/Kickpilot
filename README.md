@@ -193,7 +193,8 @@ Gebote und Verkäufe aus der Karte heraus fragen immer erst nach.
 
 **Sensoren:** Budget · Teamwert · Budget nach Geboten · Offene Gebote · Minus-Grenze · Spielraum bis
 Minus-Grenze · Nächste Frist · Platz · Kader · Kaufvorschläge · Verkaufsvorschläge · Verstärkungen · Verkaufssignale ·
-Abstand zum Ersten (mit Radar als Attribut) · Kapital · Datenstand Transfers und Marktwerte
+Abstand zum Ersten (mit Radar als Attribut) · Gegner-Kader (Kader, Kaufpreise und Startelf aller anderen Manager als
+Attribut, stündlich) · Kapital · Datenstand Transfers und Marktwerte
 
 **Weitere:** Binärsensoren *Ausgleich nötig* und *Aufstellung prüfen* (Probleme, Tipps und nächster Anpfiff als Attribute) · Schalter *Automatik aktiv* · Auswahl *Betriebsart Gebote* und
 *Betriebsart Verkäufe*
@@ -207,6 +208,14 @@ Die Vorschlags-Sensoren enthalten die Details (Spieler, Gebot, erwarteter Gewinn
 | `kickbase.plan_aktualisieren` | Daten laden und Vorschläge neu berechnen. Führt nichts aus. |
 | `kickbase.vorschlaege_senden` | Aktuelle Vorschläge (`art: kaeufe` oder `verkaeufe`) mit Bestätigen-Knopf verschicken |
 | `kickbase.vorschlaege_ausfuehren` | **Echte Transaktionen**, außer der Trockenlauf ist an. Optional `auftrag` (Kennung aus der Nachricht) und `art`. |
+| `kickbase.gebot_abgeben` | **Echt**, außer Trockenlauf. Bietet `betrag` auf `spieler_id` vom Markt (oder erhöht das eigene Gebot). Prüft Preis, Minus-Grenze, Tageslimit für Gebote, Kadergröße und max. 3 Spieler pro Verein. |
+| `kickbase.gebot_zurueckziehen` | **Echt**, außer Trockenlauf. Zieht das eigene Gebot auf `spieler_id` zurück. |
+| `kickbase.spieler_verkaufen` | **Echt**, außer Trockenlauf. Verkauft `spieler_id` sofort an Kickbase (100 % Marktwert), nie unter die Mindestbesetzung. |
+| `kickbase.aufstellung_setzen` | **Echt**, außer Trockenlauf. `formation` (z. B. `4-4-2`) und genau 11 `spieler_ids` aus dem Kader, passend zur Formation. Nach dem ersten Anpfiff gesperrt. |
+
+Die vier Einzelaktionen sind für eigene Skripte oder einen KI-Assistenten gedacht. Sie laufen nur bei *Automatik aktiv*,
+laden vorher frische Daten, lehnen regelwidrige Aufträge mit einer Fehlermeldung ab und melden jede Ausführung
+wie die Vorschläge (Nachricht, Logbuch, Event `kickbase_ausgefuehrt`). Alle geben das `protokoll` zurück.
 
 **Events** für eigene Automationen:
 
@@ -252,7 +261,8 @@ macOS-Schlüsselbund, wenn du „merken“ aktivierst.
 - **Home Assistant:** Die Zugangsdaten liegen in der HA-Konfiguration auf deinem Gerät und sind damit
   auch in deinen HA-Backups enthalten.
 - **Mac-App:** Das Passwort liegt im macOS-Schlüsselbund.
-- Schreibende Aktionen (Gebote, Verkäufe) gibt es nur mit Bestätigung, im Trockenlauf gar nicht.
+- Schreibende Aktionen (Gebote, Verkäufe) gibt es nur mit Bestätigung oder über einen ausdrücklichen
+  Aktionsaufruf, im Trockenlauf gar nicht.
   Die Vollautomatik ist standardmäßig aus.
 - Einige schreibende API-Aufrufe sind aus [kickbase-mcp](https://github.com/behretv/kickbase-mcp)
   übernommen und noch nicht in jeder Situation getestet. Deshalb ist der Trockenlauf am Anfang an.

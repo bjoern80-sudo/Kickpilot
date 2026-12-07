@@ -163,6 +163,9 @@
       },
       "capital": {
         "name": "Kapital"
+      },
+      "rival_squads": {
+        "name": "Gegner-Kader"
       }
     },
     "binary_sensor": {
@@ -221,6 +224,54 @@
         "art": {
           "name": "Art",
           "description": "Käufe oder Verkäufe"
+        }
+      }
+    },
+    "gebot_abgeben": {
+      "name": "Gebot abgeben",
+      "description": "Bietet auf einen Spieler vom Transfermarkt (oder erhöht das eigene Gebot). Prüft Minus-Grenze, Tageslimit, Kadergröße und Vereinslimit. ECHTE Transaktion, außer der Trockenlauf ist an.",
+      "fields": {
+        "spieler_id": {
+          "name": "Spieler-ID",
+          "description": "ID aus dem Markt-Attribut der Kaufvorschläge"
+        },
+        "betrag": {
+          "name": "Betrag",
+          "description": "Gebot in Euro"
+        }
+      }
+    },
+    "gebot_zurueckziehen": {
+      "name": "Gebot zurückziehen",
+      "description": "Zieht das eigene Gebot auf einen Spieler zurück. ECHTE Transaktion, außer der Trockenlauf ist an.",
+      "fields": {
+        "spieler_id": {
+          "name": "Spieler-ID",
+          "description": "Spieler mit eigenem Gebot"
+        }
+      }
+    },
+    "spieler_verkaufen": {
+      "name": "Spieler verkaufen",
+      "description": "Verkauft einen eigenen Spieler sofort an Kickbase (100 % Marktwert). Hält die Mindestbesetzung ein. ECHTE Transaktion, außer der Trockenlauf ist an.",
+      "fields": {
+        "spieler_id": {
+          "name": "Spieler-ID",
+          "description": "Spieler aus dem eigenen Kader"
+        }
+      }
+    },
+    "aufstellung_setzen": {
+      "name": "Aufstellung setzen",
+      "description": "Ersetzt die Startelf: Formation und genau 11 Spieler aus dem eigenen Kader, passend zur Formation. ECHT, außer der Trockenlauf ist an.",
+      "fields": {
+        "formation": {
+          "name": "Formation",
+          "description": "z. B. 4-4-2"
+        },
+        "spieler_ids": {
+          "name": "Spieler-IDs",
+          "description": "Die 11 Spieler der Startelf"
         }
       }
     }

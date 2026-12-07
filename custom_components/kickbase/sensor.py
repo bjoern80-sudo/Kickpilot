@@ -221,6 +221,32 @@ def _radar_attrs(d: KickbaseData) -> dict[str, Any]:
     }
 
 
+def _rival_attrs(d: KickbaseData) -> dict[str, Any]:
+    managers = {m.id: m for m in d.managers}
+    return {
+        "manager": [
+            {
+                "name": managers[uid].name if uid in managers else uid,
+                "platz": managers[uid].placement if uid in managers else None,
+                "spieler": [
+                    {
+                        "id": p.id,
+                        "name": p.full_name,
+                        "position": p.position_name,
+                        "verein": p.team_id,
+                        "marktwert": round(p.market_value),
+                        "kaufpreis": round(p.price) if p.price else None,
+                        "startelf": uid in managers and p.id in managers[uid].lineup_ids,
+                        "fit": p.is_fit,
+                    }
+                    for p in sorted(squad, key=lambda p: (p.position, -p.market_value))
+                ],
+            }
+            for uid, squad in sorted(d.rival_squads.items(), key=lambda kv: managers[kv[0]].placement if kv[0] in managers else 999)
+        ]
+    }
+
+
 def _my_gap(d: KickbaseData) -> int | None:
     me = next((r for r in d.radar if r.is_me), None)
     return round(me.gap_to_first) if me else None
@@ -340,6 +366,12 @@ SENSORS: tuple[KickbaseSensorDescription, ...] = (
         native_unit_of_measurement="Pkt.",
         value_fn=_my_gap,
         attrs_fn=_radar_attrs,
+    ),
+    KickbaseSensorDescription(
+        key="rival_squads",
+        translation_key="rival_squads",
+        value_fn=lambda d: len(d.rival_squads),
+        attrs_fn=_rival_attrs,
     ),
     KickbaseSensorDescription(
         key="capital",

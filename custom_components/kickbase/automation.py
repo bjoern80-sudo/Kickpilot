@@ -12,6 +12,7 @@ Every execution re-checks against freshly loaded data first.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 import logging
 import secrets
@@ -19,6 +20,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -44,8 +46,9 @@ from .const import (
     OPT_NOTIFY_TARGETS,
     opt,
 )
-from .coordinator import KickbaseCoordinator
+from .coordinator import KickbaseCoordinator, KickbaseData
 from .insights import matchday_review
+from .lineup import check_lineup_request
 from .planner import (
     SELL_FALLING,
     SELL_INJURED,
@@ -678,12 +681,18 @@ class KickbaseAutomation:
         await self._track_errors(errors, source)
 
         title = f"Kickbase: {'Gebote' if order.kind in (KIND_BUYS, KIND_UPGRADE) else 'Verkäufe'} ({source})"
+        await self._report(title, order.kind, source, dry, log, changed=bool(done_count))
+        return log
+
+    async def _report(
+        self, title: str, kind: str, source: str, dry: bool, log: list[str], changed: bool
+    ) -> None:
         if dry:
             title += " – Trockenlauf"
         await self._notify(title, "\n".join(log) or "Nichts zu tun.")
         self.hass.bus.async_fire(
             EVENT_EXECUTED,
-            {"art": order.kind, "quelle": source, "trockenlauf": dry, "protokoll": log},
+            {"art": kind, "quelle": source, "trockenlauf": dry, "protokoll": log},
         )
         if self.hass.services.has_service("logbook", "log"):
             await self.hass.services.async_call(
@@ -692,9 +701,113 @@ class KickbaseAutomation:
                 {"name": "Kickbase", "message": f"{title}: {'; '.join(log)}", "domain": DOMAIN},
             )
         _LOGGER.info("%s: %s", title, "; ".join(log))
-        if not dry and done_count:
+        if not dry and changed:
             await self.coordinator.async_request_refresh()
+
+    # ---- single actions (service calls, e.g. from an external agent) -----------------
+    # Same safety net as the proposals: Automatik switch, dry run, fresh data, league rules,
+    # minus limit and daily bid sum. Raise ServiceValidationError when a rule is broken.
+
+    async def _fresh(self) -> KickbaseData:
+        if not self.enabled:
+            raise ServiceValidationError("Automatik ist ausgeschaltet – nichts ausgeführt.")
+        await self.coordinator.async_refresh()
+        data = self.coordinator.data
+        if data is None or data.plan is None or not self.coordinator.last_update_success:
+            raise ServiceValidationError("Kickbase-Daten konnten nicht geladen werden – nichts ausgeführt.")
+        return data
+
+    async def _single(self, kind: str, title: str, call: Callable[[], Awaitable[None]], line: str) -> list[str]:
+        dry = bool(opt(self.options, OPT_DRY_RUN))
+        if dry:
+            log = [f"✓ Trockenlauf – würde {line}"]
+        else:
+            try:
+                await call()
+            except KickbaseError as err:
+                await self._track_errors(1, "Aktion")
+                raise ServiceValidationError(f"Kickbase: {err}") from err
+            await self._track_errors(0, "Aktion")
+            log = [f"✓ {line}"]
+        await self._report(f"Kickbase: {title} (Aktion)", kind, "Aktion", dry, log, changed=True)
         return log
+
+    async def async_bid(self, player_id: str, amount: int) -> list[str]:
+        data = await self._fresh()
+        player = next((p for p in data.market if p.id == player_id), None)
+        if player is None:
+            raise ServiceValidationError(f"Spieler {player_id} ist nicht auf dem Transfermarkt")
+        if player.seller_user_id == data.my_user_id or any(p.id == player_id for p in data.squad):
+            raise ServiceValidationError(f"{player.full_name} gehört schon dir")
+        if amount < player.price:
+            raise ServiceValidationError(f"Gebot unter dem Preis von {eur(player.price)}")
+        extra = amount - (player.my_offer_price or 0)  # raising an own bid only adds the difference
+        if extra > data.plan.global_limit:
+            raise ServiceValidationError(f"Gebot sprengt die Minus-Grenze (Spielraum {eur(data.plan.global_limit)})")
+        today = dt_util.now().date().isoformat()
+        spent = self._state.get("bid_sum", 0.0) if self._state.get("bid_day") == today else 0.0
+        if spent + extra > opt(self.options, OPT_MAX_BID_SUM_PER_DAY):
+            raise ServiceValidationError("Tageslimit für Gebote wäre überschritten")
+        bids = [p for p in data.market if p.my_offer_price and p.id != player_id]
+        if len(data.squad) + len(bids) >= AutoRules.max_squad_size:
+            raise ServiceValidationError(f"Kader samt offenen Geboten schon bei {AutoRules.max_squad_size}")
+        if sum(p.team_id == player.team_id for p in (*data.squad, *bids)) >= AutoRules.max_per_club:
+            raise ServiceValidationError(f"Schon {AutoRules.max_per_club} Spieler dieses Vereins")
+        log = await self._single(
+            KIND_BUYS,
+            "Gebot",
+            lambda: self.coordinator.api.place_offer(self.coordinator.league_id, player_id, amount),
+            f"{eur(amount)} für {player.full_name} bieten",
+        )
+        if not opt(self.options, OPT_DRY_RUN):
+            await self._book(KIND_BUYS, 1, extra)
+        return log
+
+    async def async_withdraw(self, player_id: str) -> list[str]:
+        data = await self._fresh()
+        player = next((p for p in data.market if p.id == player_id and p.my_offer_price), None)
+        if player is None:
+            raise ServiceValidationError(f"Kein eigenes Gebot auf Spieler {player_id}")
+        return await self._single(
+            KIND_BUYS,
+            "Gebot zurückgezogen",
+            lambda: self.coordinator.api.withdraw_offer(self.coordinator.league_id, player_id),
+            f"Gebot für {player.full_name} zurückziehen",
+        )
+
+    async def async_sell(self, player_id: str) -> list[str]:
+        """Immediate sale to Kickbase (100 % market value)."""
+        data = await self._fresh()
+        player = next((p for p in data.squad if p.id == player_id), None)
+        if player is None:
+            raise ServiceValidationError(f"Spieler {player_id} ist nicht in deinem Kader")
+        same = sum(p.position == player.position for p in data.squad)
+        if same <= AutoRules.min_per_position.get(player.position, 0):
+            raise ServiceValidationError(f"Mindestbesetzung {player.position_name} würde unterschritten")
+        api, league = self.coordinator.api, self.coordinator.league_id
+
+        async def sell() -> None:
+            if not player.on_market:
+                await api.list_for_sale(league, player_id, int(round(player.market_value)))
+            await api.sell_to_kickbase(league, player_id)
+
+        return await self._single(
+            KIND_SALES, "Verkauf", sell, f"{player.full_name} für ca. {eur(player.market_value)} an Kickbase verkaufen"
+        )
+
+    async def async_set_lineup(self, formation: str, player_ids: list[str]) -> list[str]:
+        data = await self._fresh()
+        ids = check_lineup_request(formation, player_ids, data.squad)
+        if data.lineup and data.lineup.locked:
+            raise ServiceValidationError("Aufstellung ist für diesen Spieltag schon gesperrt")
+        squad = {p.id: p for p in data.squad}
+        names = ", ".join(squad[i].last_name for i in ids)
+        return await self._single(
+            "aufstellung",
+            "Aufstellung",
+            lambda: self.coordinator.api.set_lineup(self.coordinator.league_id, formation, ids),
+            f"Aufstellung {formation} setzen: {names}",
+        )
 
     async def _book(self, kind: str, count: int, amount: float) -> None:
         if not count:
