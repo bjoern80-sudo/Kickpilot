@@ -225,6 +225,14 @@ class KickbaseApi:
     async def place_offer(self, league: str, player_id: str, price: int) -> None:
         await self._request("POST", f"/v4/leagues/{league}/market/{player_id}/offers", body={"price": price})
 
+    async def withdraw_offer(self, league: str, player_id: str) -> None:
+        """Kickbase returns no offer id – the own user id works as offerId (tested 26.11.2026)."""
+        await self._request("DELETE", f"/v4/leagues/{league}/market/{player_id}/offers/{self.user_id}")
+
+    async def set_lineup(self, league: str, formation: str, player_ids: list[str]) -> None:
+        """Replaces the whole lineup: `type` = "4-4-2", `players` = 11 ids (TW, ABW, MIT, ST order)."""
+        await self._request("POST", f"/v4/leagues/{league}/lineup", body={"type": formation, "players": player_ids})
+
     async def list_for_sale(self, league: str, player_id: str, price: int) -> None:
         """Lists one of my players on the transfer market."""
         await self._request("POST", f"/v4/leagues/{league}/market/", body={"pi": player_id, "prc": price})

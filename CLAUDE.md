@@ -63,6 +63,9 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   `/market/{pid}/offers` `{price}`; Listen POST `/market/` `{pi, prc}`; Sofortverkauf an
   Kickbase POST `/market/{pid}/sell` `{}` (Spieler muss gelistet sein); Annehmen DELETE
   `/market/{pid}/offers/{oid}/accept`. Fremde Gebote sind nicht sichtbar, nur `ofc` (Anzahl).
+- Aufstellung setzen (NICHT selbst getestet, laut fundreas/litbase und leon-schaefer/kickflow): POST
+  `/v4/leagues/{lid}/lineup` `{type: "4-4-2", players: [11 IDs]}` ersetzt die ganze Startelf (PUT → 405).
+  HA sortiert die IDs TW, ABW, MIT, ST (`check_lineup_request` in `lineup.py`, nur HA).
 - Eigenes Gebot zurückziehen: DELETE `/market/{pid}/offers/{offerId}`. Kickbase liefert KEINE
   Gebots-ID (Marktliste `ofs` ohne `i`, GET `/market/{pid}` und `/offers` → 405). Die App nutzt
   die eigene User-ID als offerId – vom Nutzer am 26.11.2026 erfolgreich getestet (Gebot verschwand
@@ -130,6 +133,10 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   in Folge gefallen, ≥ 3 % unter 14-Tage-Hoch, Mindestbesetzung. Liste zeigt Wert (MW) und Gewinn/Verlust (`mvgl`).
   Push einmal je Spieler + Hochdatum bzw. + Status (Verletzte nicht, wenn `injury_warn` schon pusht), IMMER mit
   Bestätigung (Art `abwaertstrend`), zählt nicht zum Freitagslimit.
+- Nur HA, Einzelaktionen (`__init__.py` → `KickbaseAutomation.async_bid/async_withdraw/async_sell/async_set_lineup`):
+  `gebot_abgeben`, `gebot_zurueckziehen`, `spieler_verkaufen`, `aufstellung_setzen` für externe Agenten. Gleiche Sicherungen
+  wie die Vorschläge (Automatik-Schalter, Trockenlauf, frische Daten, Minus-Grenze, Tageslimit, Liga-/Kaderregeln),
+  aber ohne Bestätigungsdialog – der Aufruf selbst ist die Bestätigung. Sensor `rival_squads` = Gegner-Kader.
 - Nur HA (`insights.py`): Konkurrenz-Radar, Kapitalplan (Zuwachs = Kaderwert-Änderung 14 Tage / 14,
   Winterpause = Lücke > 14 Tage zwischen Spieltagen), Spieltags-Rückblick (beste Startelf aus `ph[0]` über die
   Kickbase-Formationen, einmal je beendetem Spieltag, Store-Key `reviewed_day`).

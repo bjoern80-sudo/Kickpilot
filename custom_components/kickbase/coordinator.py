@@ -93,6 +93,7 @@ class KickbaseData:
     upgrades: list[UpgradeProposal] = field(default_factory=list)
     trend_sales: list[TrendSale] = field(default_factory=list)
     radar: list[RivalInfo] = field(default_factory=list)
+    rival_squads: dict[str, list[Player]] = field(default_factory=dict)  # manager id → squad (hourly)
     capital: CapitalPlan | None = None
     forms: dict[str, PlayerForm] = field(default_factory=dict)  # own squad (/lineup)
     finished_matchday: int | None = None
@@ -457,7 +458,8 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         )
         # Injured/doubtful signals need no history, so they appear right away.
         sells = trend_sales(squad, dict(self._history) if self._history_loaded_at else {}, now)
-        radar = league_radar(managers, my_id, await self._rivals(league, managers, my_id, now))
+        rival_squads = await self._rivals(league, managers, my_id, now)
+        radar = league_radar(managers, my_id, rival_squads)
         capital = (
             capital_plan(
                 budget=budget,
@@ -488,6 +490,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             upgrades=upgrades,
             trend_sales=sells,
             radar=radar,
+            rival_squads=rival_squads,
             capital=capital,
             forms=forms,
             finished_matchday=last_finished_matchday(self._matchdays),

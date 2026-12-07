@@ -16,7 +16,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from homeassistant.exceptions import ServiceValidationError
+
 from .models import Player
+from .planner import FORMATIONS
 
 
 class LineupRules:
@@ -201,3 +204,28 @@ def check_lineup(squad: list[Player], matchday: Matchday | None, now: datetime) 
                 )
             )
     return result
+
+
+def check_lineup_request(formation: str, player_ids: list[str], squad: list[Player]) -> list[str]:
+    """Validates a new lineup (HA only, not part of the 1:1 port) and returns the ids ordered
+    TW, ABW, MIT, ST. Raises ServiceValidationError with a German message."""
+    try:
+        shape = tuple(int(x) for x in formation.split("-"))
+    except ValueError:
+        shape = ()
+    if shape not in FORMATIONS:
+        allowed = ", ".join("-".join(map(str, f)) for f in FORMATIONS)
+        raise ServiceValidationError(f"Formation {formation} nicht erlaubt ({allowed})")
+    if len(player_ids) != 11 or len(set(player_ids)) != 11:
+        raise ServiceValidationError("Genau 11 verschiedene Spieler angeben")
+    by_id = {p.id: p for p in squad}
+    if missing := [i for i in player_ids if i not in by_id]:
+        raise ServiceValidationError(f"Nicht in deinem Kader: {', '.join(missing)}")
+    need = {1: 1, 2: shape[0], 3: shape[1], 4: shape[2]}
+    have = {pos: sum(by_id[i].position == pos for i in player_ids) for pos in need}
+    if have != need:
+        raise ServiceValidationError(
+            f"Positionen passen nicht zu {formation}: "
+            f"{have[1]} TW, {have[2]} ABW, {have[3]} MIT, {have[4]} ST"
+        )
+    return sorted(player_ids, key=lambda i: by_id[i].position)
