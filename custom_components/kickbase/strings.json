@@ -166,6 +166,9 @@
       },
       "rival_squads": {
         "name": "Rival squads"
+      },
+      "rival_budgets": {
+        "name": "Rival budgets"
       }
     },
     "binary_sensor": {
@@ -274,6 +277,24 @@
           "description": "The 11 starters"
         }
       }
+    },
+    "konkurrenz_budget_anker": {
+      "name": "Set budget anchor (reset)",
+      "description": "Call at the moment of a league reset: every manager starts with the same budget. From then on the rival budgets are estimated 4x per day.",
+      "fields": {
+        "startbudget": {
+          "name": "Start budget",
+          "description": "Budget everybody starts with (default: your budget now)"
+        },
+        "zeitpunkt": {
+          "name": "Time of the reset",
+          "description": "Default: now. If set, the start budget is required."
+        }
+      }
+    },
+    "konkurrenz_budgets_aktualisieren": {
+      "name": "Update rival budgets",
+      "description": "Re-estimates the budgets of all managers now (read-only)."
     }
   }
 }

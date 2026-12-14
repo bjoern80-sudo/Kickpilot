@@ -221,6 +221,35 @@ def _radar_attrs(d: KickbaseData) -> dict[str, Any]:
     }
 
 
+def _budget_attrs(d: KickbaseData) -> dict[str, Any]:
+    if d.budget_anchor is None:
+        return {"hinweis": "Kein Budget-Anker: nach dem Reset kickbase.konkurrenz_budget_anker aufrufen"}
+    return {
+        "anker": d.budget_anchor.at.isoformat(),
+        "startbudget": round(d.budget_anchor.start),
+        "berechnet": d.budgets_at.isoformat() if d.budgets_at else None,
+        "manager": [
+            {
+                "id": r.manager_id,
+                "name": r.name,
+                "ich": r.is_me,
+                "platz": r.placement,
+                "budget": round(r.budget),
+                "seit_gestern": round(r.budget - d.budgets_yesterday[r.manager_id])
+                if r.manager_id in d.budgets_yesterday
+                else None,
+                "max_gebot": round(r.max_bid),
+                "teamwert": round(r.team_value),
+                "gekauft": round(r.bought),
+                "verkauft": round(r.sold),
+                "transfers": r.transfers,
+                "praemien": round(r.bonus),
+            }
+            for r in d.rival_budgets
+        ],
+    }
+
+
 def _rival_attrs(d: KickbaseData) -> dict[str, Any]:
     managers = {m.id: m for m in d.managers}
     return {
@@ -372,6 +401,13 @@ SENSORS: tuple[KickbaseSensorDescription, ...] = (
         translation_key="rival_squads",
         value_fn=lambda d: len(d.rival_squads),
         attrs_fn=_rival_attrs,
+    ),
+    KickbaseSensorDescription(
+        key="rival_budgets",
+        translation_key="rival_budgets",
+        value_fn=lambda d: max((r.budget for r in d.rival_budgets if not r.is_me), default=None),
+        attrs_fn=_budget_attrs,
+        **EURO,
     ),
     KickbaseSensorDescription(
         key="capital",
