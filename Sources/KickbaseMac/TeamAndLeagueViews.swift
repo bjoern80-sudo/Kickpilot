@@ -198,7 +198,58 @@ struct LeagueView: View {
             .scrollContentBackground(.hidden)
             .fittedTableHeight(rows: state.managers.count)
             }
+            RivalBudgetsCard()
             Spacer(minLength: 0)
+        }
+    }
+}
+
+/// Estimated budgets of all managers since the last league reset.
+struct RivalBudgetsCard: View {
+    @EnvironmentObject var state: AppState
+    @State private var confirmAnchor = false
+
+    var body: some View {
+        Card(title: "Konkurrenz-Budgets (geschätzt)", padding: 0) {
+            if state.budgetAnchor == nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Kickbase zeigt fremde Kontostände nicht an. Nach einem Liga-Reset starten alle mit demselben Budget – setze dann den Anker, ab da rechnet Kickpilot mit: Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + übrige Prämien (von deinem Konto auf die Punkte der anderen hochgerechnet).")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Button("Reset-Anker jetzt setzen …") { confirmAnchor = true }
+                }
+                .padding()
+            } else {
+                Table(state.rivalBudgets) {
+                    TableColumn("Platz") { r in PlacementBadge(placement: r.placement) }.width(50)
+                    TableColumn("Manager") { r in
+                        Text(r.isMe ? "\(r.name) (du)" : r.name).fontWeight(r.isMe ? .bold : .regular)
+                    }
+                    TableColumn("Budget") { r in
+                        Text(Fmt.eur(r.budget)).monospacedDigit().foregroundColor(Theme.signColor(r.budget))
+                    }
+                    TableColumn("Max. Gebot") { r in Text(Fmt.eur(r.maxBid)).monospacedDigit() }
+                    TableColumn("Käufe") { r in Text(Fmt.eur(r.bought)).monospacedDigit() }
+                    TableColumn("Verkäufe") { r in Text(Fmt.eur(r.sold)).monospacedDigit() }
+                    TableColumn("Prämien") { r in Text(Fmt.eur(r.bonus)).monospacedDigit() }
+                }
+                .scrollContentBackground(.hidden)
+                .fittedTableHeight(rows: state.rivalBudgets.count)
+                if let anchor = state.budgetAnchor {
+                    HStack {
+                        Text("Anker \(anchor.at.formatted(date: .abbreviated, time: .shortened)) · Startbudget \(Fmt.eur(anchor.start))")
+                        Spacer()
+                        Button("Anker neu setzen …") { confirmAnchor = true }
+                    }
+                    .font(.caption).foregroundStyle(.secondary).padding(8)
+                }
+            }
+        }
+        .confirmationDialog("Reset-Anker setzen?", isPresented: $confirmAnchor) {
+            Button("Jetzt setzen (Startbudget = dein Budget \(Fmt.eur(state.budget)))") {
+                Task { await state.setBudgetAnchor() }
+            }
+        } message: {
+            Text("Nur direkt nach dem Liga-Reset und vor deinem ersten Transfer setzen. Ändert nichts bei Kickbase.")
         }
     }
 }
