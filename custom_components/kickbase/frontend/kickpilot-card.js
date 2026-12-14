@@ -25,6 +25,7 @@ const KEYS = {
   trend_sales: ["sensor", "_verkaufssignale"],
   league_gap: ["sensor", "_abstand_zum_ersten"],
   capital: ["sensor", "_kapital"],
+  rival_budgets: ["sensor", "_konkurrenz_budgets"],
   automation: ["switch", "_automatik_aktiv"],
   mode_bids: ["select", "_betriebsart_gebote"],
   mode_sales: ["select", "_betriebsart_verkaufe"],
@@ -118,6 +119,11 @@ const INFO = {
   radar:
     "Alle Manager der Liga mit Gesamtpunkten, Abstand zum Ersten, Punkten am aktuellen Spieltag und Teamwert. " +
     "🚑 zeigt verletzte oder gesperrte Spieler in der Startelf der Konkurrenz.",
+  rival_budgets:
+    "Kickbase zeigt fremde Kontostände nicht an. Geschätzt ab dem letzten Reset (alle starten mit demselben " +
+    "Budget): Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + übrige Prämien, die von deinem " +
+    "Konto auf die Punkte der anderen hochgerechnet werden. Max. Gebot = Budget + 30 % Teamwert (Minus-Grenze). " +
+    "Aktualisiert 4x täglich (06:00, 12:00, 18:00, 22:30 Uhr).",
   capital:
     "Kapital = Budget + Teamwert. Der Zuwachs pro Tag ist die Wertänderung deines heutigen Kaders in den letzten " +
     "14 Tagen. Die Prognosen schreiben ihn bis zur Winterpause bzw. zum Saisonende fort – eine grobe Richtung, " +
@@ -568,6 +574,7 @@ class KickpilotCard extends HTMLElement {
           ${this._upgrades()}
           ${this._trendSales()}
           ${this._radar()}
+          ${this._rivalBudgets()}
           ${this._capital()}
           ${this._bids()}
           ${this._automation()}
@@ -810,6 +817,28 @@ class KickpilotCard extends HTMLElement {
     return `<div class="card s6">
       <div class="head"><div class="h"><ha-icon icon="mdi:podium"></ha-icon>Konkurrenz-Radar${this._info_icon("radar")}</div></div>
       <div class="list">${body}</div>
+    </div>`;
+  }
+
+  _rivalBudgets() {
+    const rows = this._attr("rival_budgets", "manager", []);
+    if (!rows.length) return "";
+    const at = this._attr("rival_budgets", "berechnet");
+    const body = rows
+      .map((r) => {
+        const d = r.seit_gestern;
+        return `<div class="item ${r.ich ? "me" : ""}"><span class="rank">${r.platz}</span>
+        <div class="grow"><div class="name">${esc(r.name)}${r.ich ? " (du)" : ""}</div>
+        <div class="meta">max. Gebot ${mio(r.max_gebot)} · ${r.transfers} Transfers${
+          d ? ` · <span class="${d > 0 ? "pos" : "neg"}">${d > 0 ? "+" : ""}${mio(d)} seit gestern</span>` : ""
+        }</div></div>
+        <div class="right"><div class="name ${r.budget < 0 ? "neg" : ""}">${mio(r.budget)}</div><div class="meta">${r.ich ? "echt" : "geschätzt"}</div></div></div>`;
+      })
+      .join("");
+    return `<div class="card s6">
+      <div class="head"><div class="h"><ha-icon icon="mdi:cash-multiple"></ha-icon>Konkurrenz-Budgets${this._info_icon("rival_budgets")}</div></div>
+      <div class="list">${body}</div>
+      ${at ? `<div class="foot">Stand ${esc(new Date(at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }))}</div>` : ""}
     </div>`;
   }
 

@@ -225,7 +225,7 @@ demselben Budget. Ab diesem Anker schätzt die Integration täglich um 06:00, 12
 Manager: Startbudget + Verkäufe − Käufe seit dem Reset + 100.000 € Tagesbonus pro Tag (Annahme: jeder öffnet die App
 täglich) + übrige Prämien (Spieltag, Erfolge). Die übrigen Prämien liest die Integration an deinem eigenen Konto ab und
 überträgt sie im Verhältnis der Punkte seit dem Reset auf die anderen. Der Sensor zeigt das höchste Budget eines
-Konkurrenten, als Attribut je Manager Budget, Änderung seit gestern, maximales Gebot (Budget + 30 % Teamwert),
+Konkurrenten (die Kickpilot-Karte zeigt sie im Abschnitt *Konkurrenz-Budgets*), als Attribut je Manager Budget, Änderung seit gestern, maximales Gebot (Budget + 30 % Teamwert),
 Käufe, Verkäufe und Prämien. Es bleibt eine Schätzung: Admin-Boni, verpasste Tagesboni und Prämien, die nicht an
 den Punkten hängen, verfälschen sie.
 
@@ -249,7 +249,7 @@ Kickpilot gibt es auch als native macOS-App. Sie eignet sich für die ausführli
 
 - **Mein Team:** Budget, Teamwert, 24-h-Marktwertänderung, sortierbare Kadertabelle
 - **Transfermarkt:** Filter, Suche, Punkte pro Mio. €, Ablaufzeiten, Gebote abgeben und zurückziehen
-- **Liga und Kader-Analyse:** alle Kader im Vergleich, Details pro Manager mit Kaufpreis und Gewinn seit Kauf je Spieler
+- **Liga und Kader-Analyse:** alle Kader im Vergleich, Details pro Manager mit Kaufpreis und Gewinn seit Kauf je Spieler, geschätzte Konkurrenz-Budgets seit dem letzten Reset
 - **Transfers:** Käufe, Verkäufe und Gewinne aller Manager, Aufpreis gegenüber dem Marktwert am Kauftag
 - **Automatik:** dieselben Vorschläge wie in Home Assistant, mit Backtest über 120 Tage
 - **Spielerdetails:** Marktwertverlauf der letzten 12 Monate

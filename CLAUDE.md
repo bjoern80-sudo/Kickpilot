@@ -137,7 +137,7 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   `gebot_abgeben`, `gebot_zurueckziehen`, `spieler_verkaufen`, `aufstellung_setzen` für externe Agenten. Gleiche Sicherungen
   wie die Vorschläge (Automatik-Schalter, Trockenlauf, frische Daten, Minus-Grenze, Tageslimit, Liga-/Kaderregeln),
   aber ohne Bestätigungsdialog – der Aufruf selbst ist die Bestätigung. Sensor `rival_squads` = Gegner-Kader.
-- Nur HA (`budgets.py`): Konkurrenz-Budgets. Anker beim Liga-Reset (Aktion `konkurrenz_budget_anker`, Store
+- Konkurrenz-Budgets (`budgets.py` ↔ `RivalBudgets.swift`, 1:1; Mac: Anker in UserDefaults `budgetAnchor.<liga>`, Karte in der Liga-Ansicht, neu bei jedem Aktualisieren). Anker beim Liga-Reset (Aktion `konkurrenz_budget_anker`, Store
   `kickbase_budgets_<entry>`): gleiches Startbudget für alle + Punktestand je Manager. Schätzung 4x täglich (`BUDGET_TIMES`):
   Start + Verkäufe − Käufe seit Anker (`/managers/{uid}/transfer`, gesammelt, da nur 25 pro Seite) + 100.000 €/Tag Tagesbonus
   (Nutzer, 14.12.2026) + Rest-Prämien vom eigenen Konto, skaliert mit den Punkten seit dem Anker. Soft Reset (Kickbase-Hilfe

@@ -42,6 +42,9 @@ final class AppState: ObservableObject {
     @Published var matchdays: [Matchday] = []
     @Published var managerSquads: [String: [Player]] = [:]
     @Published var lastUpdate: Date?
+    @Published var budgetAnchor: BudgetAnchor?
+    @Published var rivalBudgets: [RivalBudget] = []
+    @Published var rivalBudgetsAt: Date?
 
     // Transfers of all managers (see loadTransfers)
     @Published var transfers: [Transfer] = []
@@ -130,6 +133,8 @@ final class AppState: ObservableObject {
         managers = []
         managerSquads = [:]
         budget = 0
+        budgetAnchor = nil
+        rivalBudgets = []
         resetTransfers()
     }
 
@@ -205,6 +210,46 @@ final class AppState: ObservableObject {
         }
         isLoading = false
         if reloadTransfers { await loadTransfers() }
+        await refreshRivalBudgets()
+    }
+
+    // MARK: - Rival budgets (estimate since the last league reset)
+
+    private var anchorKey: String { "budgetAnchor.\(currentLeague?.id ?? "")" }
+
+    /// Reset moment: everybody starts with the same budget (our budget now).
+    func setBudgetAnchor() async {
+        budgetAnchor = BudgetAnchor(
+            at: Date(), start: budget,
+            points: Dictionary(managers.map { ($0.id, $0.seasonPoints) }, uniquingKeysWith: { a, _ in a })
+        )
+        UserDefaults.standard.set(try? JSONEncoder().encode(budgetAnchor), forKey: anchorKey)
+        await refreshRivalBudgets()
+    }
+
+    func refreshRivalBudgets() async {
+        budgetAnchor = UserDefaults.standard.data(forKey: anchorKey)
+            .flatMap { try? JSONDecoder().decode(BudgetAnchor.self, from: $0) }
+        guard let api, let league = currentLeague, let anchor = budgetAnchor else {
+            rivalBudgets = []
+            return
+        }
+        var entries: [String: [ManagerTransferEntry]] = [:]
+        for m in managers {
+            var got: [ManagerTransferEntry] = []
+            for page in 0..<8 {
+                guard let items = try? await api.managerTransfers(league: league.id, userId: m.id, start: page * 25)
+                else { break }
+                got += items
+                if items.count < 25 || (items.map(\.date).min() ?? .distantPast) < anchor.at { break }
+            }
+            entries[m.id] = got
+        }
+        rivalBudgets = RivalBudgets.estimate(
+            anchor: anchor, entries: entries, managers: managers, myId: myUserId, myBudget: budget,
+            days: RivalBudgets.bonusDays(from: anchor.at, to: Date())
+        )
+        rivalBudgetsAt = Date()
     }
 
     func refreshMarketAndBudget() async {
