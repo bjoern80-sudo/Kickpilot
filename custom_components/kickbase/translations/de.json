@@ -166,6 +166,9 @@
       },
       "rival_squads": {
         "name": "Gegner-Kader"
+      },
+      "rival_budgets": {
+        "name": "Konkurrenz-Budgets"
       }
     },
     "binary_sensor": {
@@ -274,6 +277,24 @@
           "description": "Die 11 Spieler der Startelf"
         }
       }
+    },
+    "konkurrenz_budget_anker": {
+      "name": "Budget-Anker setzen (Reset)",
+      "description": "Zum Zeitpunkt eines Liga-Resets aufrufen: Alle Manager starten mit demselben Budget. Ab dann werden die Konkurrenz-Budgets 4x täglich geschätzt.",
+      "fields": {
+        "startbudget": {
+          "name": "Startbudget",
+          "description": "Budget, mit dem alle starten (Standard: dein Budget jetzt)"
+        },
+        "zeitpunkt": {
+          "name": "Zeitpunkt des Resets",
+          "description": "Standard: jetzt. Wenn gesetzt, ist das Startbudget Pflicht."
+        }
+      }
+    },
+    "konkurrenz_budgets_aktualisieren": {
+      "name": "Konkurrenz-Budgets aktualisieren",
+      "description": "Schätzt die Budgets aller Manager sofort neu (nur lesend)."
     }
   }
 }

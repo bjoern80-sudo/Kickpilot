@@ -18,6 +18,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 
 from .api import KickbaseApi
 from .automation import KIND_BUYS, KIND_SALES, KIND_TREND, KIND_UPGRADE, KickbaseAutomation, Order
@@ -34,6 +35,8 @@ SERVICE_WITHDRAW = "gebot_zurueckziehen"
 SERVICE_SELL = "spieler_verkaufen"
 SERVICE_LINEUP = "aufstellung_setzen"
 SINGLE_SERVICES = (SERVICE_BID, SERVICE_WITHDRAW, SERVICE_SELL, SERVICE_LINEUP)
+SERVICE_BUDGET_ANCHOR = "konkurrenz_budget_anker"
+SERVICE_BUDGETS = "konkurrenz_budgets_aktualisieren"
 
 KIND = vol.In([KIND_BUYS, KIND_SALES, KIND_UPGRADE, KIND_TREND])
 
@@ -165,6 +168,50 @@ def _register_services(hass: HomeAssistant) -> None:
             DOMAIN, name, _single(name), schema=schema, supports_response=SupportsResponse.OPTIONAL
         )
 
+    def _coordinator() -> KickbaseCoordinator:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            raise ServiceValidationError("Keine Kickbase-Liga geladen")
+        return entries[0].runtime_data
+
+    def _budgets_response(c: KickbaseCoordinator) -> ServiceResponse:
+        return {
+            "manager": [
+                {"name": r.name, "ich": r.is_me, "budget": round(r.budget), "max_gebot": round(r.max_bid)}
+                for r in c.data.rival_budgets
+            ]
+            if c.data
+            else []
+        }
+
+    async def _budget_anchor(call: ServiceCall) -> ServiceResponse:
+        """Read-only: stores the reset moment and the common start budget."""
+        start, at = call.data.get("startbudget"), call.data.get("zeitpunkt")
+        if at is not None and start is None:
+            raise ServiceValidationError("Mit Zeitpunkt bitte auch das Startbudget angeben")
+        c = _coordinator()
+        await c.async_set_budget_anchor(start, dt_util.as_utc(at) if at else None)
+        return _budgets_response(c)
+
+    async def _budgets(call: ServiceCall) -> ServiceResponse:
+        c = _coordinator()
+        if c.data is None or c.data.budget_anchor is None:
+            raise ServiceValidationError("Kein Budget-Anker: erst konkurrenz_budget_anker aufrufen")
+        await c.async_refresh_budgets()
+        return _budgets_response(c)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_BUDGET_ANCHOR,
+        _budget_anchor,
+        schema=vol.Schema(
+            {vol.Optional("startbudget"): vol.All(vol.Coerce(float), vol.Range(min=0)), vol.Optional("zeitpunkt"): cv.datetime}
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_BUDGETS, _budgets, supports_response=SupportsResponse.OPTIONAL
+    )
     hass.services.async_register(DOMAIN, SERVICE_REFRESH_PLAN, _refresh_plan)
     hass.services.async_register(
         DOMAIN,
@@ -190,6 +237,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: KickbaseConfigEntry) ->
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and len(hass.config_entries.async_loaded_entries(DOMAIN)) <= 1:
-        for service in (SERVICE_REFRESH_PLAN, SERVICE_SEND, SERVICE_EXECUTE, *SINGLE_SERVICES):
+        for service in (
+            SERVICE_REFRESH_PLAN, SERVICE_SEND, SERVICE_EXECUTE, *SINGLE_SERVICES, SERVICE_BUDGET_ANCHOR, SERVICE_BUDGETS
+        ):
             hass.services.async_remove(DOMAIN, service)
     return unloaded

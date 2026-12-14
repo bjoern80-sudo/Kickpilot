@@ -78,3 +78,22 @@ aufstellung_setzen:
       selector:
         text:
           multiple: true
+
+konkurrenz_budget_anker:
+  fields:
+    startbudget:
+      required: false
+      example: 80000000
+      selector:
+        number:
+          min: 0
+          max: 1000000000
+          step: 1
+          unit_of_measurement: "€"
+          mode: box
+    zeitpunkt:
+      required: false
+      selector:
+        datetime:
+
+konkurrenz_budgets_aktualisieren:

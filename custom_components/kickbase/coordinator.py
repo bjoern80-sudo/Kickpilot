@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 import logging
 import time
@@ -37,6 +37,7 @@ from .const import (
     opt,
     parse_times,
 )
+from .budgets import BudgetAnchor, RivalBudget, bonus_days, estimate_budgets
 from .insights import CapitalPlan, RivalInfo, capital_plan, last_finished_matchday, league_radar
 from .lineup import LineupCheck, Matchday, check_lineup, current_matchday
 from .models import Manager, ManagerTransferEntry, MVPoint, Player, PlayerForm, Transfer
@@ -72,6 +73,10 @@ RIVALS_MAX_AGE = timedelta(hours=1)
 # shortly before expiry. Read-only.
 EXPIRY_CHECK_OFFSETS = (timedelta(minutes=5), timedelta(minutes=1))
 STORE_VERSION = 1
+# Estimated rival budgets are recomputed at these local times (user: 4x per day).
+BUDGET_TIMES = ((6, 0), (12, 0), (18, 0), (22, 30))
+BUDGET_MAX_PAGES = 8
+BUDGET_KEEP_DAYS = 3
 
 
 @dataclass
@@ -97,6 +102,10 @@ class KickbaseData:
     capital: CapitalPlan | None = None
     forms: dict[str, PlayerForm] = field(default_factory=dict)  # own squad (/lineup)
     finished_matchday: int | None = None
+    budget_anchor: BudgetAnchor | None = None
+    rival_budgets: list[RivalBudget] = field(default_factory=list)
+    budgets_at: datetime | None = None
+    budgets_yesterday: dict[str, float] = field(default_factory=dict)  # manager id → estimate
 
     @property
     def team_value(self) -> float:
@@ -123,6 +132,12 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         self.api = api
         self.league_id: str = entry.data[CONF_LEAGUE_ID]
         self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}_cache_{entry.entry_id}")
+        self._budget_store: Store = Store(hass, 1, f"{DOMAIN}_budgets_{entry.entry_id}")
+        self._anchor: BudgetAnchor | None = None
+        self._budget_entries: dict[str, list[ManagerTransferEntry]] = {}
+        self._budgets: list[RivalBudget] = []
+        self._budgets_at: datetime | None = None
+        self._budget_days: dict[str, dict[str, float]] = {}  # local date → manager id → estimate
         self._entries: dict[str, list[ManagerTransferEntry]] = {}
         self._transfers: list[Transfer] = []
         self._history: dict[str, list[MVPoint]] = {}
@@ -170,6 +185,31 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             _LOGGER.warning("Kickbase-Cache unbrauchbar, wird neu geladen: %s", err)
             self._entries, self._history, self._history_loaded_at = {}, {}, None
         self._transfers = Transfer.merge([e for v in self._entries.values() for e in v])
+        await self._load_budgets()
+
+    async def _load_budgets(self) -> None:
+        raw = await self._budget_store.async_load()
+        if not isinstance(raw, dict) or not raw.get("anchor"):
+            return
+        try:
+            self._anchor = BudgetAnchor.from_dict(raw["anchor"])
+            self._budget_entries = {
+                uid: [e for e in (ManagerTransferEntry.from_dict(d) for d in items) if e]
+                for uid, items in raw.get("entries", {}).items()
+            }
+            self._budget_days = raw.get("days") or {}
+        except (TypeError, ValueError, KeyError) as err:
+            _LOGGER.warning("Kickbase: gespeicherter Budget-Anker unbrauchbar: %s", err)
+            self._anchor = None
+
+    async def _save_budgets(self) -> None:
+        await self._budget_store.async_save(
+            {
+                "anchor": self._anchor.to_dict() if self._anchor else None,
+                "entries": {uid: [e.to_dict() for e in v] for uid, v in self._budget_entries.items()},
+                "days": self._budget_days,
+            }
+        )
 
     async def _async_save_cache(self) -> None:
         cutoff = dt_util.utcnow() - timedelta(days=HISTORY_KEEP_DAYS)
@@ -202,7 +242,13 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             self._unsub.append(
                 async_track_time_change(self.hass, self._handle_friday_time, hour=h, minute=m, second=10)
             )
+        for h, m in BUDGET_TIMES:
+            self._unsub.append(
+                async_track_time_change(self.hass, self._handle_budget_time, hour=h, minute=m, second=20)
+            )
         self._unsub.append(self.async_add_listener(self._schedule_expiry_check))
+        if self._anchor:  # estimates are not stored: recompute after a restart
+            self.hass.async_create_task(self._handle_budget_time(dt_util.utcnow()))
 
     @callback
     def async_cancel_schedule(self) -> None:
@@ -257,6 +303,78 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
     async def _handle_history_time(self, now: datetime) -> None:
         if self.data:
             await self._background_history(self.data.managers)
+
+    async def _handle_budget_time(self, now: datetime) -> None:
+        try:
+            await self.async_refresh_budgets()
+        except KickbaseError as err:
+            _LOGGER.warning("Kickbase: Konkurrenz-Budgets nicht berechnet: %s", err)
+
+    # ---- rival budgets --------------------------------------------------------
+
+    async def async_set_budget_anchor(self, start: float | None, at: datetime | None) -> None:
+        """Reset moment: everybody has the same start budget (default: our budget now)."""
+        league = self.league_id
+        budget, managers = await asyncio.gather(self.api.budget(league), self.api.ranking(league))
+        self._anchor = BudgetAnchor(
+            at=at or dt_util.utcnow(),
+            start=budget if start is None else start,
+            points={m.id: m.season_points for m in managers},
+        )
+        self._budget_entries, self._budget_days = {}, {}
+        await self.async_refresh_budgets()
+
+    async def async_refresh_budgets(self) -> list[RivalBudget]:
+        """Load transfers since the anchor for every manager and re-estimate the budgets."""
+        if self._anchor is None:
+            return []
+        league, anchor = self.league_id, self._anchor
+        budget, managers = await asyncio.gather(self.api.budget(league), self.api.ranking(league))
+        sem = asyncio.Semaphore(PARALLEL)
+
+        async def since_anchor(uid: str) -> list[ManagerTransferEntry]:
+            got: list[ManagerTransferEntry] = []
+            for page in range(BUDGET_MAX_PAGES):
+                async with sem:
+                    items = await self.api.manager_transfers(league, uid, page * TRANSFER_PAGE_SIZE)
+                got += items
+                if len(items) < TRANSFER_PAGE_SIZE or min(e.date for e in items) < anchor.at:
+                    break
+            return got
+
+        results = await asyncio.gather(*(since_anchor(m.id) for m in managers))
+        for m, got in zip(managers, results, strict=True):
+            known = {(e.player_id, e.date, e.is_buy): e for e in self._budget_entries.get(m.id, [])}
+            known.update({(e.player_id, e.date, e.is_buy): e for e in got if e.date >= anchor.at})
+            self._budget_entries[m.id] = list(known.values())
+
+        my_id = self.data.my_user_id if self.data else ""
+        today = dt_util.as_local(dt_util.utcnow()).date()
+        self._budgets = estimate_budgets(
+            anchor,
+            self._budget_entries,
+            managers,
+            my_id,
+            budget,
+            bonus_days(dt_util.as_local(anchor.at).date(), today),
+        )
+        self._budgets_at = dt_util.utcnow()
+        self._budget_days[today.isoformat()] = {r.manager_id: round(r.budget) for r in self._budgets}
+        self._budget_days = dict(sorted(self._budget_days.items())[-BUDGET_KEEP_DAYS:])
+        await self._save_budgets()
+        if self.data:
+            self.async_set_updated_data(replace(self.data, **self._budget_fields()))
+        return list(self._budgets)
+
+    def _budget_fields(self) -> dict:
+        today = dt_util.as_local(dt_util.utcnow()).date().isoformat()
+        earlier = [day for day in self._budget_days if day < today]
+        return {
+            "budget_anchor": self._anchor,
+            "rival_budgets": list(self._budgets),
+            "budgets_at": self._budgets_at,
+            "budgets_yesterday": dict(self._budget_days[earlier[-1]]) if earlier else {},
+        }
 
     async def _handle_check_time(self, now: datetime) -> None:
         await self.async_refresh()
@@ -494,6 +612,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             capital=capital,
             forms=forms,
             finished_matchday=last_finished_matchday(self._matchdays),
+            **self._budget_fields(),
         )
 
     async def _forecasts(

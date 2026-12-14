@@ -194,7 +194,7 @@ Gebote und Verkäufe aus der Karte heraus fragen immer erst nach.
 **Sensoren:** Budget · Teamwert · Budget nach Geboten · Offene Gebote · Minus-Grenze · Spielraum bis
 Minus-Grenze · Nächste Frist · Platz · Kader · Kaufvorschläge · Verkaufsvorschläge · Verstärkungen · Verkaufssignale ·
 Abstand zum Ersten (mit Radar als Attribut) · Gegner-Kader (Kader, Kaufpreise und Startelf aller anderen Manager als
-Attribut, stündlich) · Kapital · Datenstand Transfers und Marktwerte
+Attribut, stündlich) · Konkurrenz-Budgets (geschätzt, siehe unten) · Kapital · Datenstand Transfers und Marktwerte
 
 **Weitere:** Binärsensoren *Ausgleich nötig* und *Aufstellung prüfen* (Probleme, Tipps und nächster Anpfiff als Attribute) · Schalter *Automatik aktiv* · Auswahl *Betriebsart Gebote* und
 *Betriebsart Verkäufe*
@@ -216,6 +216,18 @@ Die Vorschlags-Sensoren enthalten die Details (Spieler, Gebot, erwarteter Gewinn
 Die vier Einzelaktionen sind für eigene Skripte oder einen KI-Assistenten gedacht. Sie laufen nur bei *Automatik aktiv*,
 laden vorher frische Daten, lehnen regelwidrige Aufträge mit einer Fehlermeldung ab und melden jede Ausführung
 wie die Vorschläge (Nachricht, Logbuch, Event `kickbase_ausgefuehrt`). Alle geben das `protokoll` zurück.
+
+| `kickbase.konkurrenz_budget_anker` | Nur lesend. Beim Liga-Reset aufrufen: speichert Zeitpunkt und gemeinsames Startbudget (Standard: dein Budget jetzt; mit `zeitpunkt` in der Vergangenheit ist `startbudget` Pflicht). |
+| `kickbase.konkurrenz_budgets_aktualisieren` | Nur lesend. Schätzt die Konkurrenz-Budgets sofort neu und gibt sie zurück. |
+
+**Konkurrenz-Budgets:** Kickbase zeigt fremde Kontostände nicht an. Nach einem Reset starten aber alle mit
+demselben Budget. Ab diesem Anker schätzt die Integration täglich um 06:00, 12:00, 18:00 und 22:30 Uhr für jeden
+Manager: Startbudget + Verkäufe − Käufe seit dem Reset + 100.000 € Tagesbonus pro Tag (Annahme: jeder öffnet die App
+täglich) + übrige Prämien (Spieltag, Erfolge). Die übrigen Prämien liest die Integration an deinem eigenen Konto ab und
+überträgt sie im Verhältnis der Punkte seit dem Reset auf die anderen. Der Sensor zeigt das höchste Budget eines
+Konkurrenten, als Attribut je Manager Budget, Änderung seit gestern, maximales Gebot (Budget + 30 % Teamwert),
+Käufe, Verkäufe und Prämien. Es bleibt eine Schätzung: Admin-Boni, verpasste Tagesboni und Prämien, die nicht an
+den Punkten hängen, verfälschen sie.
 
 **Events** für eigene Automationen:
 
