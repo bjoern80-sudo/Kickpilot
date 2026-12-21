@@ -952,3 +952,81 @@ struct TrendSale: Identifiable, Hashable {
         return result + falling.sorted { $0.dropPct > $1.dropPct }
     }
 }
+
+// MARK: - Achievement bonuses
+// Same as player_bonuses in planner.py. Kickbase help "Welche Erfolge gibt es" (Nov. 2026):
+// bonus cash for a transfer profit (bought and sold again via the market, drafted players do
+// not count) and for a single player's points on a matchday. Only the highest tier counts here
+// (conservative: whether tiers add up is not documented).
+
+enum Bonuses {
+    static let transfer: [(Double, Double)] = [(3_000_000, 250_000), (5_000_000, 500_000), (10_000_000, 1_000_000), (25_000_000, 2_000_000)]
+    static let points: [(Double, Double)] = [(200, 100_000), (300, 500_000), (400, 1_000_000), (500, 2_000_000)]
+    /// A tier counts as "in reach" when this much profit is still missing.
+    static let reach = 1_500_000.0
+
+    private static func tier(_ value: Double, _ tiers: [(Double, Double)]) -> Double {
+        tiers.filter { value >= $0.0 }.map(\.1).max() ?? 0
+    }
+    static func transferBonus(_ profit: Double) -> Double { tier(profit, transfer) }
+    static func pointBonus(_ points: Double) -> Double { tier(points, Bonuses.points) }
+    /// (missing profit, bonus) of the next tier not reached yet, nil above the top tier.
+    static func nextTransferBonus(_ profit: Double) -> (gap: Double, bonus: Double)? {
+        transfer.first { profit < $0.0 }.map { ($0.0 - profit, $0.1) }
+    }
+    /// Average point bonus per matchday over the last completed matchdays (not played = 0).
+    static func expectedPointBonus(_ form: PlayerForm?) -> Double {
+        var recent = form?.recent ?? []
+        if let first = recent.first, first == nil { recent.removeFirst() }  // ph[0] = current matchday
+        let window = recent.prefix(ForecastRules.formWindow)
+        guard !window.isEmpty else { return 0 }
+        return window.map { pointBonus($0 ?? 0) }.reduce(0, +) / Double(window.count)
+    }
+}
+
+struct PlayerBonus: Identifiable, Hashable {
+    let player: Player
+    let mine: Bool
+    /// Market value − own purchase price (nil: not bought on the market).
+    let profit: Double?
+    /// Bonus if sold now (100 % MV to Kickbase).
+    let onSale: Double
+    let nextGap: Double?
+    let nextBonus: Double?
+    /// Ø € per matchday from single-player points.
+    let expectedPointsBonus: Double
+    var id: String { player.id }
+
+    var inReach: Bool { (nextGap ?? .infinity) <= Bonuses.reach }
+    var interesting: Bool { onSale > 0 || inReach || expectedPointsBonus > 0 }
+
+    /// Squad (transfer profit + points) and market players (points only).
+    static func list(squad: [Player], market: [Player], myUserId: String, transfers: [Transfer],
+                     forms: [String: PlayerForm]) -> [PlayerBonus] {
+        let lastBuy: [String: Transfer] = Dictionary(
+            transfers.filter { $0.buyerId == myUserId }.map { ($0.playerId, $0) },
+            uniquingKeysWith: { a, b in a.date > b.date ? a : b }
+        )
+        var result: [PlayerBonus] = squad.map { p in
+            let profit = lastBuy[p.id].flatMap { $0.price > 0 ? p.marketValue * AutoRules.kickbaseSaleFactor - $0.price : nil }
+            let next = profit.flatMap(Bonuses.nextTransferBonus)
+            return PlayerBonus(player: p, mine: true, profit: profit, onSale: profit.map(Bonuses.transferBonus) ?? 0,
+                               nextGap: next?.gap, nextBonus: next?.bonus,
+                               expectedPointsBonus: Bonuses.expectedPointBonus(forms[p.id]))
+        }
+        let owned = Set(squad.map(\.id))
+        for p in market where !owned.contains(p.id) {
+            let e = Bonuses.expectedPointBonus(forms[p.id])
+            if e > 0 {
+                result.append(PlayerBonus(player: p, mine: false, profit: nil, onSale: 0, nextGap: nil, nextBonus: nil,
+                                          expectedPointsBonus: e))
+            }
+        }
+        return result.filter(\.interesting).sorted {
+            if $0.mine != $1.mine { return $0.mine }
+            let a = $0.onSale + $0.expectedPointsBonus, b = $1.onSale + $1.expectedPointsBonus
+            if a != b { return a > b }
+            return ($0.nextGap ?? .infinity) < ($1.nextGap ?? .infinity)
+        }
+    }
+}

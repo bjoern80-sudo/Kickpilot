@@ -33,6 +33,7 @@ final class AppState: ObservableObject {
     @Published var forecastMatchday: Int?
     @Published var upgrades: [UpgradeProposal] = []
     @Published var trendSales: [TrendSale] = []
+    @Published var bonuses: [PlayerBonus] = []
     /// /players/{id} details (squad + market, for `ap`, `ph`, `smc`/`smdc`), cached 6 h.
     private var playerForms: [String: (PlayerForm, Date)] = [:]
     @Published var market: [Player] = []
@@ -135,6 +136,7 @@ final class AppState: ObservableObject {
         budget = 0
         budgetAnchor = nil
         rivalBudgets = []
+        bonuses = []
         resetTransfers()
     }
 
@@ -520,6 +522,8 @@ final class AppState: ObservableObject {
                                                  forecasts: forecasts)
         }
         trendSales = TrendSale.signals(squad: squad, history: mvHistory)
+        bonuses = PlayerBonus.list(squad: squad, market: market, myUserId: myUserId, transfers: transfers,
+                                   forms: playerForms.mapValues(\.0))
     }
 
     /// Expected points for the next matchday that has not started (own squad + market).

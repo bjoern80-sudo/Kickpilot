@@ -1058,3 +1058,98 @@ def trend_sales(squad: list[Player], history: dict[str, list[MVPoint]], now: dat
         )
         per_position[p.position] -= 1
     return result + sorted(falling, key=lambda t: t.drop_pct, reverse=True)
+
+
+# ---- achievement bonuses ----------------------------------------------------------
+# Same as Bonuses in AutoTransfer.swift. Kickbase help "Welche Erfolge gibt es"
+# (Nov. 2026): bonus cash for a transfer profit (bought and sold again via the market,
+# drafted players do not count) and for a single player's points on a matchday.
+# Only the highest tier counts here (conservative: whether tiers add up is not documented).
+
+TRANSFER_BONUSES = ((3_000_000.0, 250_000.0), (5_000_000.0, 500_000.0), (10_000_000.0, 1_000_000.0), (25_000_000.0, 2_000_000.0))
+# A tier counts as "in reach" when this much profit is still missing.
+BONUS_REACH = 1_500_000.0
+POINT_BONUSES = ((200.0, 100_000.0), (300.0, 500_000.0), (400.0, 1_000_000.0), (500.0, 2_000_000.0))
+
+
+def _tier(value: float, tiers: tuple[tuple[float, float], ...]) -> float:
+    return max((bonus for threshold, bonus in tiers if value >= threshold), default=0.0)
+
+
+def transfer_bonus(profit: float) -> float:
+    return _tier(profit, TRANSFER_BONUSES)
+
+
+def point_bonus(points: float) -> float:
+    return _tier(points, POINT_BONUSES)
+
+
+def next_transfer_bonus(profit: float) -> tuple[float, float] | None:
+    """(missing profit, bonus) of the next tier not reached yet, None above the top tier."""
+    return next(((t - profit, b) for t, b in TRANSFER_BONUSES if profit < t), None)
+
+
+def expected_point_bonus(form: PlayerForm | None) -> float:
+    """Average point bonus per matchday over the last completed matchdays (not played = 0)."""
+    recent = list(form.recent) if form else []
+    if recent and recent[0] is None:  # ph[0] = current matchday, usually not played yet
+        recent = recent[1:]
+    window = recent[: ForecastRules.form_window]
+    if not window:
+        return 0.0
+    return sum(point_bonus(x or 0.0) for x in window) / len(window)
+
+
+@dataclass
+class PlayerBonus:
+    player: Player
+    mine: bool
+    profit: float | None  # market value − own purchase price (None: not bought on the market)
+    on_sale: float  # bonus if sold now (100 % MV to Kickbase)
+    next_gap: float | None  # profit still missing for the next tier
+    next_bonus: float | None
+    expected_points_bonus: float  # Ø € per matchday from single-player points
+
+    @property
+    def interesting(self) -> bool:
+        in_reach = self.next_gap is not None and self.next_gap <= BONUS_REACH
+        return self.on_sale > 0 or in_reach or self.expected_points_bonus > 0
+
+
+def player_bonuses(
+    squad: list[Player],
+    market: list[Player],
+    my_user_id: str,
+    transfers: list[Transfer],
+    forms: dict[str, PlayerForm],
+) -> list[PlayerBonus]:
+    """Bonus outlook for the own squad (transfer profit + points) and market players
+    (points only). Squad players without an own buy (drafted) get no transfer bonus."""
+    last_buy: dict[str, Transfer] = {}
+    for t in transfers:
+        if t.buyer_id == my_user_id and (t.player_id not in last_buy or t.date > last_buy[t.player_id].date):
+            last_buy[t.player_id] = t
+    result: list[PlayerBonus] = []
+    for p in squad:
+        t = last_buy.get(p.id)
+        profit = p.market_value * AutoRules.kickbase_sale_factor - t.price if t and t.price > 0 else None
+        nxt = next_transfer_bonus(profit) if profit is not None else None
+        result.append(
+            PlayerBonus(
+                p, True, profit,
+                transfer_bonus(profit) if profit is not None else 0.0,
+                nxt[0] if nxt else None, nxt[1] if nxt else None,
+                expected_point_bonus(forms.get(p.id)),
+            )
+        )
+    owned = {p.id for p in squad}
+    for p in market:
+        if p.id in owned:
+            continue
+        e = expected_point_bonus(forms.get(p.id))
+        if e > 0:
+            result.append(PlayerBonus(p, False, None, 0.0, None, None, e))
+    return sorted(
+        (b for b in result if b.interesting),
+        key=lambda b: (not b.mine, -(b.on_sale + b.expected_points_bonus), b.next_gap if b.next_gap is not None else math.inf),
+    )

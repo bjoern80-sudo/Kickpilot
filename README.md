@@ -194,7 +194,7 @@ Gebote und Verkäufe aus der Karte heraus fragen immer erst nach.
 **Sensoren:** Budget · Teamwert · Budget nach Geboten · Offene Gebote · Minus-Grenze · Spielraum bis
 Minus-Grenze · Nächste Frist · Platz · Kader · Kaufvorschläge · Verkaufsvorschläge · Verstärkungen · Verkaufssignale ·
 Abstand zum Ersten (mit Radar als Attribut) · Gegner-Kader (Kader, Kaufpreise und Startelf aller anderen Manager als
-Attribut, stündlich) · Konkurrenz-Budgets (geschätzt, siehe unten) · Kapital · Datenstand Transfers und Marktwerte
+Attribut, stündlich) · Konkurrenz-Budgets (geschätzt, siehe unten) · Prämien in Reichweite (siehe unten) · Kapital · Datenstand Transfers und Marktwerte
 
 **Weitere:** Binärsensoren *Ausgleich nötig* und *Aufstellung prüfen* (Probleme, Tipps und nächster Anpfiff als Attribute) · Schalter *Automatik aktiv* · Auswahl *Betriebsart Gebote* und
 *Betriebsart Verkäufe*
@@ -229,6 +229,14 @@ Konkurrenten (die Kickpilot-Karte zeigt sie im Abschnitt *Konkurrenz-Budgets*), 
 Käufe, Verkäufe und Prämien. Es bleibt eine Schätzung: Admin-Boni, verpasste Tagesboni und Prämien, die nicht an
 den Punkten hängen, verfälschen sie.
 
+**Prämien in Reichweite:** Kickbase zahlt Erfolgsprämien, unter anderem für Transfergewinne (Kauf und Verkauf über
+den Transfermarkt, Gewinn ab 3 / 5 / 10 / 25 Mio. € bringt 250.000 / 500.000 € / 1 Mio. / 2 Mio. €) und für einzelne
+Spieler mit 200 / 300 / 400 / 500 Punkten an einem Spieltag (100.000 / 500.000 € / 1 Mio. / 2 Mio. €). Der Sensor listet
+deine Spieler, die beim Verkauf jetzt eine Prämie bringen oder höchstens 1,5 Mio. € unter der nächsten Gewinnstufe
+liegen (Gewinn = Marktwert − dein Kaufpreis, zugeloste Spieler zählen nicht), dazu Kader- und Marktspieler mit
+Punkte-Prämien in den letzten 4 Spieltagen (Ø je Spieltag). Gezählt wird nur die höchste Stufe. Die Kickpilot-Karte
+zeigt die Liste im Abschnitt *Prämien in Reichweite*.
+
 **Events** für eigene Automationen:
 
 - `kickbase_vorschlaege`: neue Vorschläge (`art`, `plan_id`, `anzahl`, `spieler`, …)
@@ -251,7 +259,7 @@ Kickpilot gibt es auch als native macOS-App. Sie eignet sich für die ausführli
 - **Transfermarkt:** Filter, Suche, Punkte pro Mio. €, Ablaufzeiten, Gebote abgeben und zurückziehen
 - **Liga und Kader-Analyse:** alle Kader im Vergleich, Details pro Manager mit Kaufpreis und Gewinn seit Kauf je Spieler, geschätzte Konkurrenz-Budgets seit dem letzten Reset
 - **Transfers:** Käufe, Verkäufe und Gewinne aller Manager, Aufpreis gegenüber dem Marktwert am Kauftag
-- **Automatik:** dieselben Vorschläge wie in Home Assistant, mit Backtest über 120 Tage
+- **Automatik:** dieselben Vorschläge wie in Home Assistant (auch *Prämien in Reichweite*), mit Backtest über 120 Tage
 - **Spielerdetails:** Marktwertverlauf der letzten 12 Monate
 
 **Voraussetzungen:** macOS 13 (Ventura) oder neuer, Swift 5.9 oder neuer

@@ -169,6 +169,9 @@
       },
       "rival_budgets": {
         "name": "Rival budgets"
+      },
+      "bonuses": {
+        "name": "Bonuses in reach"
       }
     },
     "binary_sensor": {

@@ -201,6 +201,28 @@ def _trend_attrs(d: KickbaseData) -> dict[str, Any]:
     }
 
 
+def _bonus_attrs(d: KickbaseData) -> dict[str, Any]:
+    def r(x: float | None) -> int | None:
+        return round(x) if x is not None else None
+
+    return {
+        "spieler": [
+            {
+                "id": b.player.id,
+                "name": b.player.full_name,
+                "position": b.player.position_name,
+                "kader": b.mine,
+                "gewinn": r(b.profit),
+                "praemie_bei_verkauf": round(b.on_sale),
+                "naechste_praemie": r(b.next_bonus),
+                "fehlt_bis_naechste": r(b.next_gap),
+                "punkte_praemie_je_spieltag": round(b.expected_points_bonus),
+            }
+            for b in d.bonuses
+        ]
+    }
+
+
 def _radar_attrs(d: KickbaseData) -> dict[str, Any]:
     return {
         "manager": [
@@ -387,6 +409,13 @@ SENSORS: tuple[KickbaseSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: len(d.trend_sales),
         attrs_fn=_trend_attrs,
+    ),
+    KickbaseSensorDescription(
+        key="bonuses",
+        translation_key="bonuses",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: len(d.bonuses),
+        attrs_fn=_bonus_attrs,
     ),
     KickbaseSensorDescription(
         key="league_gap",
