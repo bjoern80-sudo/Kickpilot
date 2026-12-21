@@ -142,6 +142,11 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   Start + Verkäufe − Käufe seit Anker (`/managers/{uid}/transfer`, gesammelt, da nur 25 pro Seite) + 100.000 €/Tag Tagesbonus
   (Nutzer, 14.12.2026) + Rest-Prämien vom eigenen Konto, skaliert mit den Punkten seit dem Anker. Soft Reset (Kickbase-Hilfe
   winterreset): Kader + Budget neu, Punkte/Tabelle bleiben, nur der Admin löst aus.
+- Erfolgsprämien (`player_bonuses` in `planner.py` ↔ `PlayerBonus`/`Bonuses` in `AutoTransfer.swift`, 1:1; Kickbase-Hilfe
+  „Welche Erfolge gibt es“, Nutzer 21.12.2026): Transfergewinn ab 3/5/10/25 Mio. → 250k/500k/1 Mio./2 Mio. (nur eigene Käufe
+  laut Transfers, zugeloste Spieler nie), Einzelspieler ≥ 200/300/400/500 Pkt. → 100k/500k/1 Mio./2 Mio. (Ø über die letzten 4
+  abgeschlossenen Spieltage aus `ph`). Nur die höchste Stufe zählt. „In Reichweite“ = ≤ 1,5 Mio. bis zur nächsten Stufe.
+  HA-Sensor `bonuses` („Prämien in Reichweite“), Karte + Mac-Automatik-Ansicht. Nur Anzeige, ändert keine Vorschläge.
 - Nur HA (`insights.py`): Konkurrenz-Radar, Kapitalplan (Zuwachs = Kaderwert-Änderung 14 Tage / 14,
   Winterpause = Lücke > 14 Tage zwischen Spieltagen), Spieltags-Rückblick (beste Startelf aus `ph[0]` über die
   Kickbase-Formationen, einmal je beendetem Spieltag, Store-Key `reviewed_day`).

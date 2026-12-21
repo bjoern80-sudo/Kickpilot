@@ -47,12 +47,14 @@ from .planner import (
     BacktestResult,
     BidderProfile,
     Fixture,
+    PlayerBonus,
     PremiumModel,
     TrendSale,
     UpgradeProposal,
     forecast_points,
     make_plan,
     next_deadline,
+    player_bonuses,
     trend_sales,
     upgrade_proposals,
 )
@@ -97,6 +99,7 @@ class KickbaseData:
     forecast_matchday: int | None = None
     upgrades: list[UpgradeProposal] = field(default_factory=list)
     trend_sales: list[TrendSale] = field(default_factory=list)
+    bonuses: list[PlayerBonus] = field(default_factory=list)
     radar: list[RivalInfo] = field(default_factory=list)
     rival_squads: dict[str, list[Player]] = field(default_factory=dict)  # manager id → squad (hourly)
     capital: CapitalPlan | None = None
@@ -576,6 +579,13 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         )
         # Injured/doubtful signals need no history, so they appear right away.
         sells = trend_sales(squad, dict(self._history) if self._history_loaded_at else {}, now)
+        bonuses = player_bonuses(
+            squad,
+            market,
+            my_id,
+            list(self._transfers),
+            {**forms, **{pid: f for pid, (f, _) in self._market_forms.items()}},
+        )
         rival_squads = await self._rivals(league, managers, my_id, now)
         radar = league_radar(managers, my_id, rival_squads)
         capital = (
@@ -607,6 +617,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             forecast_matchday=fixture_day,
             upgrades=upgrades,
             trend_sales=sells,
+            bonuses=bonuses,
             radar=radar,
             rival_squads=rival_squads,
             capital=capital,

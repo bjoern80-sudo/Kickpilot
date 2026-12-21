@@ -25,7 +25,10 @@ const KEYS = {
   trend_sales: ["sensor", "_verkaufssignale"],
   league_gap: ["sensor", "_abstand_zum_ersten"],
   capital: ["sensor", "_kapital"],
+  bonuses:
+    "Kickbase-Erfolgsprämien: Transfergewinn ab 3/5/10/25 Mio. € bringt 250.000/500.000 €/1 Mio./2 Mio. € (nur selbst gekaufte Spieler, Verkauf an Kickbase = 100 % Marktwert). Ein Spieler mit 200/300/400/500 Punkten an einem Spieltag bringt 100.000/500.000 €/1 Mio./2 Mio. € – hier als Ø je Spieltag aus den letzten 4 Spieltagen. Gezählt wird nur die höchste Stufe.",
   rival_budgets: ["sensor", "_konkurrenz_budgets"],
+  bonuses: ["sensor", "_pramien_in_reichweite"],
   automation: ["switch", "_automatik_aktiv"],
   mode_bids: ["select", "_betriebsart_gebote"],
   mode_sales: ["select", "_betriebsart_verkaufe"],
@@ -575,6 +578,7 @@ class KickpilotCard extends HTMLElement {
           ${this._trendSales()}
           ${this._radar()}
           ${this._rivalBudgets()}
+          ${this._bonuses()}
           ${this._capital()}
           ${this._bids()}
           ${this._automation()}
@@ -839,6 +843,27 @@ class KickpilotCard extends HTMLElement {
       <div class="head"><div class="h"><ha-icon icon="mdi:cash-multiple"></ha-icon>Konkurrenz-Budgets${this._info_icon("rival_budgets")}</div></div>
       <div class="list">${body}</div>
       ${at ? `<div class="foot">Stand ${esc(new Date(at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }))}</div>` : ""}
+    </div>`;
+  }
+
+  _bonuses() {
+    const rows = this._attr("bonuses", "spieler", []);
+    if (!rows.length) return "";
+    const body = rows
+      .map((b) => {
+        const meta = [];
+        if (b.praemie_bei_verkauf) meta.push(`<span class="pos">Verkauf jetzt: +${mio(b.praemie_bei_verkauf)} Prämie</span>`);
+        if (b.fehlt_bis_naechste != null && b.fehlt_bis_naechste <= 1500000)
+          meta.push(`noch ${mio(b.fehlt_bis_naechste)} bis ${mio(b.naechste_praemie)} Prämie`);
+        if (b.punkte_praemie_je_spieltag) meta.push(`Punkte-Prämie Ø ${mio(b.punkte_praemie_je_spieltag)}/Spieltag`);
+        return `<div class="item">${this._badge(b.position)}
+        <div class="grow"><div class="name">${esc(b.name)}${b.kader ? "" : " (Markt)"}</div><div class="meta">${meta.join(" · ")}</div></div>
+        <div class="right"><div class="name">${b.gewinn != null ? mio(b.gewinn) : "–"}</div><div class="meta">${b.gewinn != null ? "Gewinn" : ""}</div></div></div>`;
+      })
+      .join("");
+    return `<div class="card s6">
+      <div class="head"><div class="h"><ha-icon icon="mdi:trophy-outline"></ha-icon>Prämien in Reichweite${this._info_icon("bonuses")}</div></div>
+      <div class="list">${body}</div>
     </div>`;
   }
 

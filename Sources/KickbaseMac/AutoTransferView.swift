@@ -31,6 +31,7 @@ struct AutoTransferView: View {
                     saleSection(plan)
                     upgradeSection
                     trendSection
+                    bonusSection
                     profileSection
                 } else if state.autoLoading {
                     ProgressView(state.autoStatus).frame(maxWidth: .infinity)
@@ -364,6 +365,43 @@ struct AutoTransferView: View {
         } message: { _ in
             Text(confirmTrendMessage)
         }
+    }
+
+    private var bonusSection: some View {
+        Card(title: "Prämien in Reichweite",
+             info: "Kickbase-Erfolgsprämien: Transfergewinn ab 3/5/10/25 Mio. € bringt 250.000/500.000 €/1 Mio./2 Mio. € (nur selbst gekaufte Spieler, Verkauf an Kickbase = 100 % Marktwert). Ein Spieler mit 200/300/400/500 Punkten an einem Spieltag bringt 100.000/500.000 €/1 Mio./2 Mio. € – hier als Ø je Spieltag aus den letzten 4 Spieltagen. Gezählt wird nur die höchste Stufe.") {
+            VStack(alignment: .leading, spacing: 6) {
+                if state.bonuses.isEmpty {
+                    Text("Gerade keine Prämie in Reichweite.").font(.callout).foregroundColor(.secondary)
+                }
+                ForEach(state.bonuses) { b in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(b.player.fullName) (\(b.player.positionName))\(b.mine ? "" : " – Markt")").fontWeight(.semibold)
+                            Text(bonusText(b)).font(.caption).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(b.profit.map(Fmt.signedEur) ?? "–").monospacedDigit()
+                                .foregroundColor(Theme.signColor(b.profit ?? 0))
+                            Text("Gewinn").font(.caption).foregroundColor(.secondary)
+                        }
+                        .frame(minWidth: 110, alignment: .trailing)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func bonusText(_ b: PlayerBonus) -> String {
+        var parts: [String] = []
+        if b.onSale > 0 { parts.append("Verkauf jetzt: +\(Fmt.eur(b.onSale)) Prämie") }
+        if b.inReach, let gap = b.nextGap, let bonus = b.nextBonus {
+            parts.append("noch \(Fmt.eur(gap)) bis \(Fmt.eur(bonus)) Prämie")
+        }
+        if b.expectedPointsBonus > 0 { parts.append("Punkte-Prämie Ø \(Fmt.eur(b.expectedPointsBonus))/Spieltag") }
+        return parts.joined(separator: " · ")
     }
 
     private func profitLabel(_ t: TrendSale) -> String {

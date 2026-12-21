@@ -169,6 +169,9 @@
       },
       "rival_budgets": {
         "name": "Konkurrenz-Budgets"
+      },
+      "bonuses": {
+        "name": "Prämien in Reichweite"
       }
     },
     "binary_sensor": {
