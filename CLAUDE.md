@@ -140,9 +140,13 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
 - Konkurrenz-Budgets (`budgets.py` ↔ `RivalBudgets.swift`, 1:1; Mac: Anker in UserDefaults `budgetAnchor.<liga>`, Karte in der Liga-Ansicht, neu bei jedem Aktualisieren). Anker beim Liga-Reset (Aktion `konkurrenz_budget_anker`, Store
   `kickbase_budgets_<entry>`): gleiches Startbudget für alle + Punktestand je Manager. Schätzung 4x täglich (`BUDGET_TIMES`):
   Start + Verkäufe − Käufe seit Anker (`/managers/{uid}/transfer`, gesammelt, da nur 25 pro Seite) + 100.000 €/Tag Tagesbonus
-  (Nutzer, 14.12.2026) + Prämien je Manager (21.12.2026): Spieltagssieg 1 Mio., `mdp` ≥ 1.000/1.500/2.000 → 250k/500k/1 Mio.,
-  bester Startelf-Spieler (`ph[0]` der `lp`-IDs) ≥ 200/300/400/500 → 100k–2 Mio., Transfergewinn (Verkauf − letzter eigener
-  Kauf seit Anker) ≥ 3/5/10/25 Mio. Spieltags-Snapshot (`MatchdayRecord`, Store `records` bzw. UserDefaults
+  (Nutzer, 14.12.2026) + Prämien je Manager (21.12.2026): Spieltagssieg 1 Mio., `mdp` ≥ 500/1.000/1.500/2.000 →
+  100k/250k/500k/1 Mio., bester Startelf-Spieler (`ph[0]` der `lp`-IDs) ≥ 200/300/400/500 → 100k–2 Mio., MVP (bester
+  Spieler aller Startelfen) 1 Mio., Tormaschine (meiste Tore der Startelf: Saisontore `g` aus `/players/{id}` minus
+  Basis ≤ 30 h vor dem ersten Anpfiff, `goal_base` bzw. UserDefaults `budgetGoals.<liga>`) 250k, Transfergewinn
+  (Verkauf − letzter eigener Kauf seit Anker) ≥ 3/5/10/25 Mio., Transfer King 50 Transfers/Saison 250k (Zahl beim Anker im
+  Anker). Nur höchste Stufe je Erfolg (kickbasekumpel-Livebeweis). Teamwert-/Saisonpunkte-Erfolge einmalig, beim Soft
+  Reset behalten → nicht gezählt. Quelle der Beträge: Kickbase-Hilfe, Bronze 500 Pkt. aus kickbasekumpel-Katalog. Spieltags-Snapshot (`MatchdayRecord`, Store `records` bzw. UserDefaults
   `budgetRecords.<liga>`) bei jeder Schätzung, solange der Spieltag beendet und der nächste nicht angepfiffen ist
   (`record_window`). KEIN Punktgeld (1.000 €/Punkt ist falsch, Nutzer 21.12.2026). Eigene `abweichung` = echt − Modell. Soft Reset (Kickbase-Hilfe
   winterreset): Kader + Budget neu, Punkte/Tabelle bleiben, nur der Admin löst aus.

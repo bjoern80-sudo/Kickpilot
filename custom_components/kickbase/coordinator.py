@@ -44,6 +44,7 @@ from .budgets import (
     bonus_days,
     estimate_budgets,
     record_window,
+    season_start,
 )
 from .insights import CapitalPlan, RivalInfo, capital_plan, last_finished_matchday, league_radar
 from .lineup import LineupCheck, Matchday, check_lineup, current_matchday
@@ -86,6 +87,8 @@ STORE_VERSION = 1
 BUDGET_TIMES = ((6, 0), (12, 0), (18, 0), (22, 30))
 BUDGET_MAX_PAGES = 8
 BUDGET_KEEP_DAYS = 3
+# Goal baseline for the Tormaschine: taken at the budget times within this lead before the first kick-off.
+GOAL_BASE_LEAD = timedelta(hours=30)
 
 
 @dataclass
@@ -149,6 +152,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         self._budgets_at: datetime | None = None
         self._budget_days: dict[str, dict[str, float]] = {}  # local date → manager id → estimate
         self._records: dict[int, MatchdayRecord] = {}  # matchday → ranking after the anchor
+        self._goal_base: dict[str, dict[str, float]] = {}  # matchday → player id → season goals before it
         self._entries: dict[str, list[ManagerTransferEntry]] = {}
         self._transfers: list[Transfer] = []
         self._history: dict[str, list[MVPoint]] = {}
@@ -212,6 +216,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             self._records = {
                 r.day: r for r in (MatchdayRecord.from_dict(d) for d in raw.get("records") or [])
             }
+            self._goal_base = raw.get("goal_base") or {}
         except (TypeError, ValueError, KeyError) as err:
             _LOGGER.warning("Kickbase: gespeicherter Budget-Anker unbrauchbar: %s", err)
             self._anchor = None
@@ -223,6 +228,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
                 "entries": {uid: [e.to_dict() for e in v] for uid, v in self._budget_entries.items()},
                 "days": self._budget_days,
                 "records": [r.to_dict() for r in sorted(self._records.values(), key=lambda r: r.day)],
+                "goal_base": dict(sorted(self._goal_base.items(), key=lambda kv: int(kv[0]))[-2:]),
             }
         )
 
@@ -331,12 +337,18 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         """Reset moment: everybody has the same start budget (default: our budget now)."""
         league = self.league_id
         budget, managers = await asyncio.gather(self.api.budget(league), self.api.ranking(league))
+        at = at or dt_util.utcnow()
+        season = season_start(at)
         self._anchor = BudgetAnchor(
-            at=at or dt_util.utcnow(),
+            at=at,
             start=budget if start is None else start,
             points={m.id: m.season_points for m in managers},
+            # Season transfers before the anchor (cached history, 100 per manager – enough for 50).
+            transfers={
+                m.id: sum(1 for e in self._entries.get(m.id, []) if season <= e.date < at) for m in managers
+            },
         )
-        self._budget_entries, self._budget_days, self._records = {}, {}, {}
+        self._budget_entries, self._budget_days, self._records, self._goal_base = {}, {}, {}, {}
         await self.async_refresh_budgets()
 
     async def async_refresh_budgets(self) -> list[RivalBudget]:
@@ -363,6 +375,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             known.update({(e.player_id, e.date, e.is_buy): e for e in got if e.date >= anchor.at})
             self._budget_entries[m.id] = list(known.values())
 
+        await self._goal_baseline(league)
         await self._record_matchday(league, managers, anchor)
         my_id = self.data.my_user_id if self.data else ""
         today = dt_util.as_local(dt_util.utcnow()).date()
@@ -390,23 +403,52 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             return
         sem = asyncio.Semaphore(PARALLEL)
 
-        async def points(pid: str) -> tuple[str, float]:
+        async def points(pid: str) -> tuple[str, tuple[float, float | None]]:
             async with sem:
                 try:
                     form = await self.api.player_form(league, pid)
                 except KickbaseError as err:
                     _LOGGER.debug("Spielerdetails %s nicht geladen: %s", pid, err)
-                    return pid, 0.0
+                    return pid, (0.0, None)
             # ph[0] = this matchday (checked: own mdp = sum of ph[0] of the lineup)
-            return pid, (form.recent[0] or 0.0) if form.recent else 0.0
+            return pid, ((form.recent[0] or 0.0) if form.recent else 0.0, form.goals)
 
         ids = {pid for m in managers for pid in m.lineup_ids}
         got = dict(await asyncio.gather(*(points(pid) for pid in ids)))
+        base = self._goal_base.get(str(day), {})
+        goals = {pid: g - base[pid] for pid, (_, g) in got.items() if g is not None and pid in base}
         self._records[day] = MatchdayRecord(
             day,
             {m.id: m.matchday_points for m in managers},
-            {m.id: max((got.get(p, 0.0) for p in m.lineup_ids), default=0.0) for m in managers},
+            {m.id: max((got[p][0] for p in m.lineup_ids if p in got), default=0.0) for m in managers},
+            # Without a goal baseline the Tormaschine stays unknown (no entry).
+            {m.id: sum(goals.get(p, 0.0) for p in m.lineup_ids) for m in managers} if base else {},
         )
+
+    async def _goal_baseline(self, league: str) -> None:
+        """Season goals of every squad player shortly before a matchday (for the Tormaschine)."""
+        nxt = current_matchday(self._matchdays) if self._matchdays else None
+        if nxt is None or not nxt.matches:
+            return
+        first = min(m.kickoff for m in nxt.matches)
+        now = dt_util.utcnow()
+        if any(m.started for m in nxt.matches) or first - now > GOAL_BASE_LEAD:
+            return
+        squads = [*self._rival_squads.values(), self.data.squad if self.data else []]
+        ids = {p.id for sq in squads for p in sq}
+        sem = asyncio.Semaphore(PARALLEL)
+
+        async def goals(pid: str) -> tuple[str, float | None]:
+            async with sem:
+                try:
+                    return pid, (await self.api.player_form(league, pid)).goals
+                except KickbaseError as err:
+                    _LOGGER.debug("Spielerdetails %s nicht geladen: %s", pid, err)
+                    return pid, None
+
+        got = await asyncio.gather(*(goals(pid) for pid in ids))
+        base = self._goal_base.setdefault(str(nxt.day), {})
+        base.update({pid: g for pid, g in got if g is not None})
 
     def _budget_fields(self) -> dict:
         today = dt_util.as_local(dt_util.utcnow()).date().isoformat()

@@ -89,6 +89,7 @@ class PlayerForm:
     recent: tuple[float | None, ...]  # newest first, None = not played
     starts: int | None = None  # `smc` starting-XI appearances (only /players/{id})
     matchdays: int | None = None  # `smdc` matchdays so far (only /players/{id})
+    goals: float | None = None  # `g` season goals (only /players/{id})
 
     @classmethod
     def from_json(cls, j: dict, player_id: str | None = None) -> PlayerForm:
@@ -102,6 +103,7 @@ class PlayerForm:
             recent=recent,
             starts=_opt_int(j.get("smc")),
             matchdays=_opt_int(j.get("smdc")),
+            goals=num(j.get("g")),
         )
 
     @property

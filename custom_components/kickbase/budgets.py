@@ -4,17 +4,21 @@ Kickbase never shows other managers' budgets. After a reset everybody starts wit
 budget (the anchor), so: budget = start + sales − purchases since the anchor + bonuses.
 Bonuses are derived per manager from his own data (same as RivalBudgets.swift):
 - daily login bonus (assumed claimed every day by everybody),
-- matchday achievements from the matchday records (win, 1.000/1.500/2.000 points, best single
-  player 200/300/400/500 points – highest tier only),
-- transfer profit achievements (sale minus own buy after the anchor, 3/5/10/25 Mio.).
-Not derivable: MVP, Tormaschine, team value tiers, admin bonuses. Our own real budget shows
-how far the model is off (`deviation`).
+- matchday achievements from the matchday records: win, 500/1.000/1.500/2.000 points, best single
+  player 200/300/400/500 points (highest tier only, kickbasekumpel live check), MVP (best player
+  of all league lineups), Tormaschine (most goals of the lineup, from season goals `g` before and
+  after the matchday),
+- transfer profit achievements (sale minus own buy after the anchor, 3/5/10/25 Mio.),
+- Transfer King bronze (50 transfers in the season).
+Not derivable or already paid before a soft reset (achievements are kept): team value and season
+point tiers, „Glückliches Händchen“, first deal, profile achievements, admin bonuses. Our own real
+budget shows how far the model is off (`deviation`).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
 
 from .lineup import Matchday
 from .models import Manager, ManagerTransferEntry
@@ -22,7 +26,11 @@ from .planner import AutoRules, point_bonus, transfer_bonus
 
 DAILY_BONUS = 100_000.0  # € per day for opening the app (user, 14.12.2026)
 MATCHDAY_WIN = 1_000_000.0
-TEAM_POINT_BONUSES = ((1000.0, 250_000.0), (1500.0, 500_000.0), (2000.0, 1_000_000.0))
+MVP_BONUS = 1_000_000.0
+GOAL_MACHINE = 250_000.0
+# Kickbase help (Gold 500.000 €); bronze 500 points from the API catalog (kickbasekumpel).
+TEAM_POINT_BONUSES = ((500.0, 100_000.0), (1000.0, 250_000.0), (1500.0, 500_000.0), (2000.0, 1_000_000.0))
+TRANSFER_KING = (50, 250_000.0)  # transfers (buys + sales) in a season
 
 
 @dataclass(frozen=True)
@@ -32,13 +40,25 @@ class MatchdayRecord:
     day: int
     points: dict[str, float]  # manager id → matchday points
     best_player: dict[str, float]  # manager id → best single player points in his lineup
+    goals: dict[str, float] = field(default_factory=dict)  # manager id → goals of his lineup
 
     def to_dict(self) -> dict:
-        return {"day": self.day, "points": self.points, "best_player": self.best_player}
+        return {"day": self.day, "points": self.points, "best_player": self.best_player, "goals": self.goals}
 
     @classmethod
     def from_dict(cls, d: dict) -> MatchdayRecord:
-        return cls(int(d["day"]), dict(d.get("points") or {}), dict(d.get("best_player") or {}))
+        return cls(
+            int(d["day"]),
+            dict(d.get("points") or {}),
+            dict(d.get("best_player") or {}),
+            dict(d.get("goals") or {}),
+        )
+
+
+def season_start(at: datetime) -> datetime:
+    """1 July of the Bundesliga season `at` belongs to (UTC)."""
+    year = at.year if at.month >= 7 else at.year - 1
+    return datetime(year, 7, 1, tzinfo=timezone.utc)
 
 
 def record_window(matchdays: list[Matchday], anchor_at: datetime, now: datetime) -> int | None:
@@ -61,7 +81,17 @@ def matchday_bonus(record: MatchdayRecord, manager_id: str) -> float:
     best = max(record.points.values(), default=0.0)
     team = max((b for t, b in TEAM_POINT_BONUSES if pts >= t), default=0.0)
     win = MATCHDAY_WIN if pts > 0 and pts >= best else 0.0
-    return team + win + point_bonus(record.best_player.get(manager_id, 0.0))
+    player = record.best_player.get(manager_id, 0.0)
+    mvp = MVP_BONUS if player > 0 and player >= max(record.best_player.values(), default=0.0) else 0.0
+    goals = record.goals.get(manager_id, 0.0)
+    machine = GOAL_MACHINE if goals > 0 and goals >= max(record.goals.values(), default=0.0) else 0.0
+    return team + win + point_bonus(player) + mvp + machine
+
+
+def transfer_king(at_anchor: int, since_anchor: int) -> float:
+    """Transfer King bronze when the season count crosses 50 after the anchor."""
+    n, bonus = TRANSFER_KING
+    return bonus if at_anchor < n <= at_anchor + since_anchor else 0.0
 
 
 def transfer_bonuses(entries: list[ManagerTransferEntry]) -> float:
@@ -81,13 +111,19 @@ class BudgetAnchor:
     at: datetime  # moment of the reset (UTC)
     start: float  # start budget of every manager
     points: dict[str, float]  # manager id → season points at the anchor
+    transfers: dict[str, int] = field(default_factory=dict)  # manager id → season transfers at the anchor
 
     def to_dict(self) -> dict:
-        return {"at": self.at.isoformat(), "start": self.start, "points": self.points}
+        return {"at": self.at.isoformat(), "start": self.start, "points": self.points, "transfers": self.transfers}
 
     @classmethod
     def from_dict(cls, d: dict) -> BudgetAnchor:
-        return cls(datetime.fromisoformat(d["at"]), float(d["start"]), dict(d.get("points") or {}))
+        return cls(
+            datetime.fromisoformat(d["at"]),
+            float(d["start"]),
+            dict(d.get("points") or {}),
+            {k: int(v) for k, v in (d.get("transfers") or {}).items()},
+        )
 
 
 @dataclass(frozen=True)
@@ -132,6 +168,8 @@ def estimate_budgets(
         sold = sum(e.price for e in own if not e.is_buy)
         md = sum(matchday_bonus(r, m.id) for r in records or [])
         tb = transfer_bonuses(own)
+        if m.id in anchor.transfers:
+            tb += transfer_king(anchor.transfers[m.id], len(own))
         modelled = daily + md + tb
         is_me = m.id == my_id
         bonus = my_budget - anchor.start - sold + bought if is_me else modelled

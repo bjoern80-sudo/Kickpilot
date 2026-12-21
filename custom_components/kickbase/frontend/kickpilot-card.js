@@ -125,8 +125,8 @@ const INFO = {
   rival_budgets:
     "Kickbase zeigt fremde Kontostände nicht an. Geschätzt ab dem letzten Reset (alle starten mit demselben " +
     "Budget): Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + " +
-    "Spieltagsprämien (Sieg, 1.000/1.500/2.000 Punkte, bester Spieler 200+) + Transferprämien (Gewinn ab 3 Mio.), " +
-    "für jeden aus seinen eigenen Daten. MVP, Tormaschine und Teamwert-Erfolge fehlen. „Abweichung“ bei dir = echtes " +
+    "Spieltagsprämien (Sieg, 500/1.000/1.500/2.000 Punkte, bester Spieler 200+, MVP, Tormaschine) + Transferprämien " +
+    "(Gewinn ab 3 Mio., 50 Transfers), für jeden aus seinen eigenen Daten. „Abweichung“ bei dir = echtes " +
     "Konto minus Schätzung. Max. Gebot = Budget + 30 % Teamwert (Minus-Grenze). " +
     "Aktualisiert 4x täglich (06:00, 12:00, 18:00, 22:30 Uhr).",
   capital:

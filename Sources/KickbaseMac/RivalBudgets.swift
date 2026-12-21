@@ -3,14 +3,17 @@ import Foundation
 /// Estimated budgets of the other managers (same logic as `budgets.py` in HA).
 /// Kickbase hides other budgets. After a reset everybody starts with the same budget (the anchor):
 /// budget = start + sales − purchases since the anchor + bonuses, derived per manager from his own data:
-/// daily login bonus, matchday achievements (win, 1.000/1.500/2.000 points,
-/// best single player 200+ – highest tier only) and transfer profit achievements (3/5/10/25 Mio.).
-/// Not derivable: MVP, Tormaschine, team value tiers, admin bonuses. Our own real budget shows how far
-/// the model is off (`deviation`).
+/// daily login bonus, matchday achievements (win, 500/1.000/1.500/2.000 points, best single player
+/// 200/300/400/500 – highest tier only –, MVP, Tormaschine from season goals before/after the matchday),
+/// transfer profit achievements (3/5/10/25 Mio.) and Transfer King bronze (50 transfers per season).
+/// Not derivable or already paid before a soft reset: team value / season point tiers, first deal,
+/// profile achievements, admin bonuses. Our own real budget shows how far the model is off (`deviation`).
 struct BudgetAnchor: Codable, Equatable {
     let at: Date
     let start: Double
     let points: [String: Double]  // manager id → season points at the anchor
+    /// Manager id → season transfers at the anchor (nil for anchors set before 21.12.2026).
+    var transfers: [String: Int]? = nil
 }
 
 /// A finished matchday after the anchor, recorded from the ranking (`mdp`, `lp`).
@@ -18,6 +21,8 @@ struct MatchdayRecord: Codable, Equatable {
     let day: Int
     let points: [String: Double]      // manager id → matchday points
     let bestPlayer: [String: Double]  // manager id → best single player points in his lineup
+    /// Manager id → goals of his lineup (nil/empty: no goal baseline, Tormaschine unknown).
+    var goals: [String: Double]? = nil
 }
 
 struct RivalBudget: Identifiable {
@@ -42,7 +47,25 @@ struct RivalBudget: Identifiable {
 enum RivalBudgets {
     static let dailyBonus = 100_000.0  // € per day for opening the app (user, 14.12.2026)
     static let matchdayWin = 1_000_000.0
-    static let teamPointBonuses: [(Double, Double)] = [(1000, 250_000), (1500, 500_000), (2000, 1_000_000)]
+    static let mvpBonus = 1_000_000.0
+    static let goalMachine = 250_000.0
+    /// Kickbase help (Gold 500.000 €); bronze 500 points from the API catalog (kickbasekumpel).
+    static let teamPointBonuses: [(Double, Double)] = [(500, 100_000), (1000, 250_000), (1500, 500_000), (2000, 1_000_000)]
+    /// Transfers (buys + sales) in a season.
+    static let transferKing = (count: 50, bonus: 250_000.0)
+
+    /// 1 July of the Bundesliga season `date` belongs to (UTC).
+    static func seasonStart(_ date: Date) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let c = cal.dateComponents([.year, .month], from: date)
+        let year = (c.month ?? 1) >= 7 ? c.year! : c.year! - 1
+        return cal.date(from: DateComponents(year: year, month: 7, day: 1))!
+    }
+
+    static func transferKingBonus(atAnchor: Int, sinceAnchor: Int) -> Double {
+        atAnchor < transferKing.count && transferKing.count <= atAnchor + sinceAnchor ? transferKing.bonus : 0
+    }
 
     /// Daily bonuses after the anchor day (the reset day's bonus is in the start budget).
     static func bonusDays(from anchor: Date, to now: Date) -> Int {
@@ -67,7 +90,11 @@ enum RivalBudgets {
         let best = r.points.values.max() ?? 0
         let team = teamPointBonuses.filter { pts >= $0.0 }.map(\.1).max() ?? 0
         let win = pts > 0 && pts >= best ? matchdayWin : 0
-        return team + win + Bonuses.pointBonus(r.bestPlayer[managerId] ?? 0)
+        let player = r.bestPlayer[managerId] ?? 0
+        let mvp = player > 0 && player >= (r.bestPlayer.values.max() ?? 0) ? mvpBonus : 0
+        let goals = r.goals?[managerId] ?? 0
+        let machine = goals > 0 && goals >= (r.goals?.values.max() ?? 0) ? goalMachine : 0
+        return team + win + Bonuses.pointBonus(player) + mvp + machine
     }
 
     /// Profit achievements: each sale against the latest earlier buy of the same player.
@@ -99,7 +126,8 @@ enum RivalBudgets {
             let bought = own.filter(\.isBuy).reduce(0) { $0 + $1.price }
             let sold = own.filter { !$0.isBuy }.reduce(0) { $0 + $1.price }
             let md = records.reduce(0) { $0 + matchdayBonus($1, managerId: m.id) }
-            let tb = transferBonuses(own)
+            var tb = transferBonuses(own)
+            if let before = anchor.transfers?[m.id] { tb += transferKingBonus(atAnchor: before, sinceAnchor: own.count) }
             let modelled = daily + md + tb
             let isMe = m.id == myId
             let bonus = isMe ? myBudget - anchor.start - sold + bought : modelled
