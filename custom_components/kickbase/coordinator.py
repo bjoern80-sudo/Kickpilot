@@ -37,7 +37,14 @@ from .const import (
     opt,
     parse_times,
 )
-from .budgets import BudgetAnchor, RivalBudget, bonus_days, estimate_budgets
+from .budgets import (
+    BudgetAnchor,
+    MatchdayRecord,
+    RivalBudget,
+    bonus_days,
+    estimate_budgets,
+    record_window,
+)
 from .insights import CapitalPlan, RivalInfo, capital_plan, last_finished_matchday, league_radar
 from .lineup import LineupCheck, Matchday, check_lineup, current_matchday
 from .models import Manager, ManagerTransferEntry, MVPoint, Player, PlayerForm, Transfer
@@ -141,6 +148,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         self._budgets: list[RivalBudget] = []
         self._budgets_at: datetime | None = None
         self._budget_days: dict[str, dict[str, float]] = {}  # local date → manager id → estimate
+        self._records: dict[int, MatchdayRecord] = {}  # matchday → ranking after the anchor
         self._entries: dict[str, list[ManagerTransferEntry]] = {}
         self._transfers: list[Transfer] = []
         self._history: dict[str, list[MVPoint]] = {}
@@ -201,6 +209,9 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
                 for uid, items in raw.get("entries", {}).items()
             }
             self._budget_days = raw.get("days") or {}
+            self._records = {
+                r.day: r for r in (MatchdayRecord.from_dict(d) for d in raw.get("records") or [])
+            }
         except (TypeError, ValueError, KeyError) as err:
             _LOGGER.warning("Kickbase: gespeicherter Budget-Anker unbrauchbar: %s", err)
             self._anchor = None
@@ -211,6 +222,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
                 "anchor": self._anchor.to_dict() if self._anchor else None,
                 "entries": {uid: [e.to_dict() for e in v] for uid, v in self._budget_entries.items()},
                 "days": self._budget_days,
+                "records": [r.to_dict() for r in sorted(self._records.values(), key=lambda r: r.day)],
             }
         )
 
@@ -324,7 +336,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             start=budget if start is None else start,
             points={m.id: m.season_points for m in managers},
         )
-        self._budget_entries, self._budget_days = {}, {}
+        self._budget_entries, self._budget_days, self._records = {}, {}, {}
         await self.async_refresh_budgets()
 
     async def async_refresh_budgets(self) -> list[RivalBudget]:
@@ -351,6 +363,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             known.update({(e.player_id, e.date, e.is_buy): e for e in got if e.date >= anchor.at})
             self._budget_entries[m.id] = list(known.values())
 
+        await self._record_matchday(league, managers, anchor)
         my_id = self.data.my_user_id if self.data else ""
         today = dt_util.as_local(dt_util.utcnow()).date()
         self._budgets = estimate_budgets(
@@ -360,6 +373,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             my_id,
             budget,
             bonus_days(dt_util.as_local(anchor.at).date(), today),
+            list(self._records.values()),
         )
         self._budgets_at = dt_util.utcnow()
         self._budget_days[today.isoformat()] = {r.manager_id: round(r.budget) for r in self._budgets}
@@ -368,6 +382,31 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         if self.data:
             self.async_set_updated_data(replace(self.data, **self._budget_fields()))
         return list(self._budgets)
+
+    async def _record_matchday(self, league: str, managers: list[Manager], anchor: BudgetAnchor) -> None:
+        """After a finished matchday: matchday points and best single player per manager."""
+        day = record_window(self._matchdays, anchor.at, dt_util.utcnow()) if self._matchdays else None
+        if day is None or not any(m.matchday_points for m in managers):
+            return
+        sem = asyncio.Semaphore(PARALLEL)
+
+        async def points(pid: str) -> tuple[str, float]:
+            async with sem:
+                try:
+                    form = await self.api.player_form(league, pid)
+                except KickbaseError as err:
+                    _LOGGER.debug("Spielerdetails %s nicht geladen: %s", pid, err)
+                    return pid, 0.0
+            # ph[0] = this matchday (checked: own mdp = sum of ph[0] of the lineup)
+            return pid, (form.recent[0] or 0.0) if form.recent else 0.0
+
+        ids = {pid for m in managers for pid in m.lineup_ids}
+        got = dict(await asyncio.gather(*(points(pid) for pid in ids)))
+        self._records[day] = MatchdayRecord(
+            day,
+            {m.id: m.matchday_points for m in managers},
+            {m.id: max((got.get(p, 0.0) for p in m.lineup_ids), default=0.0) for m in managers},
+        )
 
     def _budget_fields(self) -> dict:
         today = dt_util.as_local(dt_util.utcnow()).date().isoformat()

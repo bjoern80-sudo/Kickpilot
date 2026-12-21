@@ -194,6 +194,8 @@ struct Manager: Identifiable, Hashable, Sendable {
     let seasonPoints: Double
     let matchDayPoints: Double
     let teamValue: Double
+    /// `lp`: player ids of the current starting eleven.
+    let lineupIds: [String]
 
     init(json u: JSONObject) {
         id = J.str(u["i"]) ?? ""
@@ -202,6 +204,7 @@ struct Manager: Identifiable, Hashable, Sendable {
         seasonPoints = J.dbl(u["sp"]) ?? 0
         matchDayPoints = J.dbl(u["mdp"]) ?? 0
         teamValue = J.dbl(u["tv"]) ?? 0
+        lineupIds = (u["lp"] as? [Any] ?? []).compactMap { J.str($0) }
     }
 }
 

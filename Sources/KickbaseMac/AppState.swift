@@ -218,6 +218,7 @@ final class AppState: ObservableObject {
     // MARK: - Rival budgets (estimate since the last league reset)
 
     private var anchorKey: String { "budgetAnchor.\(currentLeague?.id ?? "")" }
+    private var recordsKey: String { "budgetRecords.\(currentLeague?.id ?? "")" }
 
     /// Reset moment: everybody starts with the same budget (our budget now).
     func setBudgetAnchor() async {
@@ -226,6 +227,7 @@ final class AppState: ObservableObject {
             points: Dictionary(managers.map { ($0.id, $0.seasonPoints) }, uniquingKeysWith: { a, _ in a })
         )
         UserDefaults.standard.set(try? JSONEncoder().encode(budgetAnchor), forKey: anchorKey)
+        UserDefaults.standard.removeObject(forKey: recordsKey)
         await refreshRivalBudgets()
     }
 
@@ -247,11 +249,40 @@ final class AppState: ObservableObject {
             }
             entries[m.id] = got
         }
+        var records = UserDefaults.standard.data(forKey: recordsKey)
+            .flatMap { try? JSONDecoder().decode([MatchdayRecord].self, from: $0) } ?? []
+        if let record = await recordMatchday(anchor: anchor) {
+            records = records.filter { $0.day != record.day } + [record]
+            UserDefaults.standard.set(try? JSONEncoder().encode(records), forKey: recordsKey)
+        }
         rivalBudgets = RivalBudgets.estimate(
             anchor: anchor, entries: entries, managers: managers, myId: myUserId, myBudget: budget,
-            days: RivalBudgets.bonusDays(from: anchor.at, to: Date())
+            days: RivalBudgets.bonusDays(from: anchor.at, to: Date()), records: records
         )
         rivalBudgetsAt = Date()
+    }
+
+    /// After a finished matchday: matchday points and best single player per manager (same as HA).
+    private func recordMatchday(anchor: BudgetAnchor) async -> MatchdayRecord? {
+        guard let api, let league = currentLeague else { return nil }
+        if matchdays.isEmpty, let days = try? await api.matchdays(competitionId: league.competitionId) { matchdays = days }
+        guard let day = RivalBudgets.recordWindow(matchdays, anchorAt: anchor.at, now: Date()),
+              managers.contains(where: { $0.matchDayPoints != 0 }) else { return nil }
+        let ids = Set(managers.flatMap(\.lineupIds))
+        var points: [String: Double] = [:]
+        await withTaskGroup(of: (String, Double).self) { group in
+            for id in ids {
+                // ph[0] = this matchday (checked: own mdp = sum of ph[0] of the lineup)
+                group.addTask { (id, ((try? await api.playerForm(league: league.id, playerId: id))?.recent.first ?? nil) ?? 0) }
+            }
+            for await (id, p) in group { points[id] = p }
+        }
+        return MatchdayRecord(
+            day: day,
+            points: Dictionary(managers.map { ($0.id, $0.matchDayPoints) }, uniquingKeysWith: { a, _ in a }),
+            bestPlayer: Dictionary(managers.map { m in (m.id, m.lineupIds.compactMap { points[$0] }.max() ?? 0) },
+                                   uniquingKeysWith: { a, _ in a })
+        )
     }
 
     func refreshMarketAndBudget() async {
