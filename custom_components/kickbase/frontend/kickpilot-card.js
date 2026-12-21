@@ -124,7 +124,7 @@ const INFO = {
     "🚑 zeigt verletzte oder gesperrte Spieler in der Startelf der Konkurrenz.",
   rival_budgets:
     "Kickbase zeigt fremde Kontostände nicht an. Geschätzt ab dem letzten Reset (alle starten mit demselben " +
-    "Budget): Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + 1.000 € je Spieltagspunkt + " +
+    "Budget): Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + " +
     "Spieltagsprämien (Sieg, 1.000/1.500/2.000 Punkte, bester Spieler 200+) + Transferprämien (Gewinn ab 3 Mio.), " +
     "für jeden aus seinen eigenen Daten. MVP, Tormaschine und Teamwert-Erfolge fehlen. „Abweichung“ bei dir = echtes " +
     "Konto minus Schätzung. Max. Gebot = Budget + 30 % Teamwert (Minus-Grenze). " +
@@ -838,7 +838,7 @@ class KickpilotCard extends HTMLElement {
         <div class="meta">max. Gebot ${mio(r.max_gebot)} · ${r.transfers} Transfers${
           d ? ` · <span class="${d > 0 ? "pos" : "neg"}">${d > 0 ? "+" : ""}${mio(d)} seit gestern</span>` : ""
         }</div>
-        ${r.punktgeld != null ? `<div class="meta">Punktgeld ${mio(r.punktgeld)} · Spieltag ${mio(r.spieltagspraemien)} · Transfer ${mio(r.transferpraemien)} · Tagesbonus ${mio(r.tagesbonus)}${
+        ${r.tagesbonus != null ? `<div class="meta">Spieltag ${mio(r.spieltagspraemien)} · Transfer ${mio(r.transferpraemien)} · Tagesbonus ${mio(r.tagesbonus)}${
           r.abweichung != null ? ` · Abweichung ${mio(r.abweichung)}` : ""
         }</div>` : ""}</div>
         <div class="right"><div class="name ${r.budget < 0 ? "neg" : ""}">${mio(r.budget)}</div><div class="meta">${r.ich ? "echt" : "geschätzt"}</div></div></div>`;

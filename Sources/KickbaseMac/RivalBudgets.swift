@@ -3,7 +3,7 @@ import Foundation
 /// Estimated budgets of the other managers (same logic as `budgets.py` in HA).
 /// Kickbase hides other budgets. After a reset everybody starts with the same budget (the anchor):
 /// budget = start + sales − purchases since the anchor + bonuses, derived per manager from his own data:
-/// daily login bonus, 1.000 € per matchday point, matchday achievements (win, 1.000/1.500/2.000 points,
+/// daily login bonus, matchday achievements (win, 1.000/1.500/2.000 points,
 /// best single player 200+ – highest tier only) and transfer profit achievements (3/5/10/25 Mio.).
 /// Not derivable: MVP, Tormaschine, team value tiers, admin bonuses. Our own real budget shows how far
 /// the model is off (`deviation`).
@@ -28,7 +28,6 @@ struct RivalBudget: Identifiable {
     /// Sum of the parts below (real value for us).
     let bonus: Double
     let daily: Double
-    let pointMoney: Double
     let matchdayBonus: Double
     let transferBonus: Double
     let bought: Double
@@ -42,7 +41,6 @@ struct RivalBudget: Identifiable {
 
 enum RivalBudgets {
     static let dailyBonus = 100_000.0  // € per day for opening the app (user, 14.12.2026)
-    static let pointMoney = 1_000.0    // € per matchday point (own account 21.12.2026: +2,41 Mio. at 1.210 points)
     static let matchdayWin = 1_000_000.0
     static let teamPointBonuses: [(Double, Double)] = [(1000, 250_000), (1500, 500_000), (2000, 1_000_000)]
 
@@ -100,17 +98,15 @@ enum RivalBudgets {
             let own = (entries[m.id] ?? []).filter { $0.date >= anchor.at }
             let bought = own.filter(\.isBuy).reduce(0) { $0 + $1.price }
             let sold = own.filter { !$0.isBuy }.reduce(0) { $0 + $1.price }
-            let points = max(m.seasonPoints - (anchor.points[m.id] ?? m.seasonPoints), 0)
-            let money = pointMoney * points
             let md = records.reduce(0) { $0 + matchdayBonus($1, managerId: m.id) }
             let tb = transferBonuses(own)
-            let modelled = daily + money + md + tb
+            let modelled = daily + md + tb
             let isMe = m.id == myId
             let bonus = isMe ? myBudget - anchor.start - sold + bought : modelled
             let budget = anchor.start + sold - bought + bonus
             return RivalBudget(
                 id: m.id, name: m.name, placement: m.placement, budget: budget, bonus: bonus,
-                daily: daily, pointMoney: money, matchdayBonus: md, transferBonus: tb,
+                daily: daily, matchdayBonus: md, transferBonus: tb,
                 bought: bought, sold: sold, transfers: own.count,
                 maxBid: budget + m.teamValue * AutoRules.maxDebtShareOfTeamValue, isMe: isMe,
                 deviation: isMe ? bonus - modelled : nil

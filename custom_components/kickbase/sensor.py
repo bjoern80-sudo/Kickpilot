@@ -267,7 +267,6 @@ def _budget_attrs(d: KickbaseData) -> dict[str, Any]:
                 "transfers": r.transfers,
                 "praemien": round(r.bonus),
                 "tagesbonus": round(r.daily),
-                "punktgeld": round(r.point_money),
                 "spieltagspraemien": round(r.matchday_bonus),
                 "transferpraemien": round(r.transfer_bonus),
                 "abweichung": round(r.deviation) if r.deviation is not None else None,

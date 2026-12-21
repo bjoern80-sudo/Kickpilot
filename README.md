@@ -223,11 +223,15 @@ wie die Vorschläge (Nachricht, Logbuch, Event `kickbase_ausgefuehrt`). Alle geb
 **Konkurrenz-Budgets:** Kickbase zeigt fremde Kontostände nicht an. Nach einem Reset starten aber alle mit
 demselben Budget. Ab diesem Anker schätzt die Integration täglich um 06:00, 12:00, 18:00 und 22:30 Uhr für jeden
 Manager: Startbudget + Verkäufe − Käufe seit dem Reset + 100.000 € Tagesbonus pro Tag (Annahme: jeder öffnet die App
-täglich) + übrige Prämien (Spieltag, Erfolge). Die übrigen Prämien liest die Integration an deinem eigenen Konto ab und
-überträgt sie im Verhältnis der Punkte seit dem Reset auf die anderen. Der Sensor zeigt das höchste Budget eines
+täglich) + Prämien, für jeden aus seinen eigenen Daten: Spieltagssieg (1 Mio. €), Spieltagspunkte ab 1.000 / 1.500 / 2.000
+(250.000 / 500.000 € / 1 Mio. €), bester Spieler seiner Startelf ab 200 / 300 / 400 / 500 Punkten (100.000 / 500.000 € /
+1 Mio. / 2 Mio. €) und Transfergewinne ab 3 / 5 / 10 / 25 Mio. € (250.000 / 500.000 € / 1 Mio. / 2 Mio. €). Gezählt wird
+je Erfolg die höchste Stufe. Dafür merkt sich die Integration nach jedem Spieltag die Spieltagspunkte und die Startelf aller
+Manager. Der Sensor zeigt das höchste Budget eines
 Konkurrenten (die Kickpilot-Karte zeigt sie im Abschnitt *Konkurrenz-Budgets*), als Attribut je Manager Budget, Änderung seit gestern, maximales Gebot (Budget + 30 % Teamwert),
-Käufe, Verkäufe und Prämien. Es bleibt eine Schätzung: Admin-Boni, verpasste Tagesboni und Prämien, die nicht an
-den Punkten hängen, verfälschen sie.
+Käufe, Verkäufe, Prämien mit Aufteilung (`tagesbonus`, `spieltagspraemien`, `transferpraemien`) und bei dir die
+`abweichung` (echtes Konto minus Schätzung). Es bleibt eine Schätzung: MVP, Tormaschine, Teamwert-Erfolge, Admin-Boni
+und verpasste Tagesboni sind für andere nicht sichtbar.
 
 **Prämien in Reichweite:** Kickbase zahlt Erfolgsprämien, unter anderem für Transfergewinne (Kauf und Verkauf über
 den Transfermarkt, Gewinn ab 3 / 5 / 10 / 25 Mio. € bringt 250.000 / 500.000 € / 1 Mio. / 2 Mio. €) und für einzelne

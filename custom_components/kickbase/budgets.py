@@ -4,7 +4,6 @@ Kickbase never shows other managers' budgets. After a reset everybody starts wit
 budget (the anchor), so: budget = start + sales − purchases since the anchor + bonuses.
 Bonuses are derived per manager from his own data (same as RivalBudgets.swift):
 - daily login bonus (assumed claimed every day by everybody),
-- 1.000 € per matchday point (points since the anchor),
 - matchday achievements from the matchday records (win, 1.000/1.500/2.000 points, best single
   player 200/300/400/500 points – highest tier only),
 - transfer profit achievements (sale minus own buy after the anchor, 3/5/10/25 Mio.).
@@ -22,7 +21,6 @@ from .models import Manager, ManagerTransferEntry
 from .planner import AutoRules, point_bonus, transfer_bonus
 
 DAILY_BONUS = 100_000.0  # € per day for opening the app (user, 14.12.2026)
-POINT_MONEY = 1_000.0  # € per matchday point (own account 21.12.2026: +2,41 Mio. at 1.210 points)
 MATCHDAY_WIN = 1_000_000.0
 TEAM_POINT_BONUSES = ((1000.0, 250_000.0), (1500.0, 500_000.0), (2000.0, 1_000_000.0))
 
@@ -100,7 +98,6 @@ class RivalBudget:
     budget: float  # estimate
     bonus: float  # part of it from bonuses (sum of the parts below; real value for us)
     daily: float
-    point_money: float
     matchday_bonus: float
     transfer_bonus: float
     bought: float
@@ -133,11 +130,9 @@ def estimate_budgets(
         own = [e for e in entries.get(m.id, []) if e.date >= anchor.at]
         bought = sum(e.price for e in own if e.is_buy)
         sold = sum(e.price for e in own if not e.is_buy)
-        points = max(m.season_points - anchor.points.get(m.id, m.season_points), 0.0)
-        point_money = POINT_MONEY * points
         md = sum(matchday_bonus(r, m.id) for r in records or [])
         tb = transfer_bonuses(own)
-        modelled = daily + point_money + md + tb
+        modelled = daily + md + tb
         is_me = m.id == my_id
         bonus = my_budget - anchor.start - sold + bought if is_me else modelled
         budget = anchor.start + sold - bought + bonus
@@ -149,7 +144,6 @@ def estimate_budgets(
                 budget=budget,
                 bonus=bonus,
                 daily=daily,
-                point_money=point_money,
                 matchday_bonus=md,
                 transfer_bonus=tb,
                 bought=bought,

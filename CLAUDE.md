@@ -140,7 +140,11 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
 - Konkurrenz-Budgets (`budgets.py` ↔ `RivalBudgets.swift`, 1:1; Mac: Anker in UserDefaults `budgetAnchor.<liga>`, Karte in der Liga-Ansicht, neu bei jedem Aktualisieren). Anker beim Liga-Reset (Aktion `konkurrenz_budget_anker`, Store
   `kickbase_budgets_<entry>`): gleiches Startbudget für alle + Punktestand je Manager. Schätzung 4x täglich (`BUDGET_TIMES`):
   Start + Verkäufe − Käufe seit Anker (`/managers/{uid}/transfer`, gesammelt, da nur 25 pro Seite) + 100.000 €/Tag Tagesbonus
-  (Nutzer, 14.12.2026) + Rest-Prämien vom eigenen Konto, skaliert mit den Punkten seit dem Anker. Soft Reset (Kickbase-Hilfe
+  (Nutzer, 14.12.2026) + Prämien je Manager (21.12.2026): Spieltagssieg 1 Mio., `mdp` ≥ 1.000/1.500/2.000 → 250k/500k/1 Mio.,
+  bester Startelf-Spieler (`ph[0]` der `lp`-IDs) ≥ 200/300/400/500 → 100k–2 Mio., Transfergewinn (Verkauf − letzter eigener
+  Kauf seit Anker) ≥ 3/5/10/25 Mio. Spieltags-Snapshot (`MatchdayRecord`, Store `records` bzw. UserDefaults
+  `budgetRecords.<liga>`) bei jeder Schätzung, solange der Spieltag beendet und der nächste nicht angepfiffen ist
+  (`record_window`). KEIN Punktgeld (1.000 €/Punkt ist falsch, Nutzer 21.12.2026). Eigene `abweichung` = echt − Modell. Soft Reset (Kickbase-Hilfe
   winterreset): Kader + Budget neu, Punkte/Tabelle bleiben, nur der Admin löst aus.
 - Erfolgsprämien (`player_bonuses` in `planner.py` ↔ `PlayerBonus`/`Bonuses` in `AutoTransfer.swift`, 1:1; Kickbase-Hilfe
   „Welche Erfolge gibt es“, Nutzer 21.12.2026): Transfergewinn ab 3/5/10/25 Mio. → 250k/500k/1 Mio./2 Mio. (nur eigene Käufe

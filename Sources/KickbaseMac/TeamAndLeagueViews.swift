@@ -213,7 +213,7 @@ struct RivalBudgetsCard: View {
         Card(title: "Konkurrenz-Budgets (geschätzt)", padding: 0) {
             if state.budgetAnchor == nil {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Kickbase zeigt fremde Kontostände nicht an. Nach einem Liga-Reset starten alle mit demselben Budget – setze dann den Anker, ab da rechnet Kickpilot mit: Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + 1.000 € je Spieltagspunkt + Spieltagsprämien (Sieg, 1.000/1.500/2.000 Punkte, bester Spieler 200+) + Transferprämien, für jeden aus seinen eigenen Daten.")
+                    Text("Kickbase zeigt fremde Kontostände nicht an. Nach einem Liga-Reset starten alle mit demselben Budget – setze dann den Anker, ab da rechnet Kickpilot mit: Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + Spieltagsprämien (Sieg, 1.000/1.500/2.000 Punkte, bester Spieler 200+) + Transferprämien, für jeden aus seinen eigenen Daten.")
                         .font(.callout).foregroundStyle(.secondary)
                     Button("Reset-Anker jetzt setzen …") { confirmAnchor = true }
                 }
@@ -232,9 +232,8 @@ struct RivalBudgetsCard: View {
                     TableColumn("Verkäufe") { r in Text(Fmt.eur(r.sold)).monospacedDigit() }
                     TableColumn("Prämien") { r in
                         Text(Fmt.eur(r.bonus)).monospacedDigit()
-                            .help("Tagesbonus \(Fmt.eur(r.daily)) · Punktgeld \(Fmt.eur(r.pointMoney)) · Spieltag \(Fmt.eur(r.matchdayBonus)) · Transfer \(Fmt.eur(r.transferBonus))")
+                            .help("Tagesbonus \(Fmt.eur(r.daily)) · Spieltag \(Fmt.eur(r.matchdayBonus)) · Transfer \(Fmt.eur(r.transferBonus))")
                     }
-                    TableColumn("davon Punktgeld") { r in Text(Fmt.eur(r.pointMoney)).monospacedDigit() }
                     TableColumn("Spieltag + Transfer") { r in Text(Fmt.eur(r.matchdayBonus + r.transferBonus)).monospacedDigit() }
                 }
                 .scrollContentBackground(.hidden)
