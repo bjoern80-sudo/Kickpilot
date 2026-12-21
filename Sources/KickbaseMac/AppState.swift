@@ -218,14 +218,23 @@ final class AppState: ObservableObject {
     // MARK: - Rival budgets (estimate since the last league reset)
 
     private var anchorKey: String { "budgetAnchor.\(currentLeague?.id ?? "")" }
+    private var recordsKey: String { "budgetRecords.\(currentLeague?.id ?? "")" }
+    private var goalsKey: String { "budgetGoals.\(currentLeague?.id ?? "")" }
 
     /// Reset moment: everybody starts with the same budget (our budget now).
     func setBudgetAnchor() async {
+        let now = Date(), season = RivalBudgets.seasonStart(now)
+        if transferEntries.isEmpty { await loadTransfers(pages: 4) }
         budgetAnchor = BudgetAnchor(
-            at: Date(), start: budget,
-            points: Dictionary(managers.map { ($0.id, $0.seasonPoints) }, uniquingKeysWith: { a, _ in a })
+            at: now, start: budget,
+            points: Dictionary(managers.map { ($0.id, $0.seasonPoints) }, uniquingKeysWith: { a, _ in a }),
+            transfers: Dictionary(managers.map { m in
+                (m.id, (transferEntries[m.id] ?? []).filter { $0.date >= season && $0.date < now }.count)
+            }, uniquingKeysWith: { a, _ in a })
         )
         UserDefaults.standard.set(try? JSONEncoder().encode(budgetAnchor), forKey: anchorKey)
+        UserDefaults.standard.removeObject(forKey: recordsKey)
+        UserDefaults.standard.removeObject(forKey: goalsKey)
         await refreshRivalBudgets()
     }
 
@@ -247,11 +256,73 @@ final class AppState: ObservableObject {
             }
             entries[m.id] = got
         }
+        var records = UserDefaults.standard.data(forKey: recordsKey)
+            .flatMap { try? JSONDecoder().decode([MatchdayRecord].self, from: $0) } ?? []
+        if let record = await recordMatchday(anchor: anchor) {
+            records = records.filter { $0.day != record.day } + [record]
+            UserDefaults.standard.set(try? JSONEncoder().encode(records), forKey: recordsKey)
+        }
+        await recordGoalBaseline()
         rivalBudgets = RivalBudgets.estimate(
             anchor: anchor, entries: entries, managers: managers, myId: myUserId, myBudget: budget,
-            days: RivalBudgets.bonusDays(from: anchor.at, to: Date())
+            days: RivalBudgets.bonusDays(from: anchor.at, to: Date()), records: records
         )
         rivalBudgetsAt = Date()
+    }
+
+    /// After a finished matchday: matchday points and best single player per manager (same as HA).
+    private func recordMatchday(anchor: BudgetAnchor) async -> MatchdayRecord? {
+        guard let api, let league = currentLeague else { return nil }
+        if matchdays.isEmpty, let days = try? await api.matchdays(competitionId: league.competitionId) { matchdays = days }
+        guard let day = RivalBudgets.recordWindow(matchdays, anchorAt: anchor.at, now: Date()),
+              managers.contains(where: { $0.matchDayPoints != 0 }) else { return nil }
+        let ids = Set(managers.flatMap(\.lineupIds))
+        let forms = await playerForms(ids, league: league.id)
+        // ph[0] = this matchday (checked: own mdp = sum of ph[0] of the lineup)
+        let points = forms.mapValues { ($0.recent.first ?? nil) ?? 0 }
+        let base = goalBaselines()[String(day)] ?? [:]
+        let goals: [String: Double] = forms.reduce(into: [:]) { out, kv in
+            if let g = kv.value.goals, let b = base[kv.key] { out[kv.key] = g - b }
+        }
+        return MatchdayRecord(
+            day: day,
+            points: Dictionary(managers.map { ($0.id, $0.matchDayPoints) }, uniquingKeysWith: { a, _ in a }),
+            bestPlayer: Dictionary(managers.map { m in (m.id, m.lineupIds.compactMap { points[$0] }.max() ?? 0) },
+                                   uniquingKeysWith: { a, _ in a }),
+            // Without a goal baseline the Tormaschine stays unknown.
+            goals: base.isEmpty ? nil : Dictionary(managers.map { m in
+                (m.id, m.lineupIds.compactMap { goals[$0] }.reduce(0, +))
+            }, uniquingKeysWith: { a, _ in a })
+        )
+    }
+
+    private func playerForms(_ ids: Set<String>, league: String) async -> [String: PlayerForm] {
+        guard let api else { return [:] }
+        var out: [String: PlayerForm] = [:]
+        await withTaskGroup(of: (String, PlayerForm?).self) { group in
+            for id in ids { group.addTask { (id, try? await api.playerForm(league: league, playerId: id)) } }
+            for await (id, f) in group { if let f { out[id] = f } }
+        }
+        return out
+    }
+
+    private func goalBaselines() -> [String: [String: Double]] {
+        UserDefaults.standard.data(forKey: goalsKey)
+            .flatMap { try? JSONDecoder().decode([String: [String: Double]].self, from: $0) } ?? [:]
+    }
+
+    /// Season goals of every squad player shortly (≤ 30 h) before a matchday, for the Tormaschine.
+    private func recordGoalBaseline() async {
+        guard let league = currentLeague, let next = Matchday.current(matchdays),
+              let first = next.matches.map(\.kickoff).min(),
+              !next.matches.contains(where: \.started), first.timeIntervalSinceNow <= 30 * 3600 else { return }
+        await loadAllManagerSquads()
+        let ids = Set(managerSquads.values.flatMap { $0.map(\.id) } + squad.map(\.id))
+        let goals = (await playerForms(ids, league: league.id)).compactMapValues(\.goals)
+        var all = goalBaselines()
+        all[String(next.day), default: [:]].merge(goals) { _, new in new }
+        let keep = all.keys.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }.suffix(2)
+        UserDefaults.standard.set(try? JSONEncoder().encode(all.filter { keep.contains($0.key) }), forKey: goalsKey)
     }
 
     func refreshMarketAndBudget() async {

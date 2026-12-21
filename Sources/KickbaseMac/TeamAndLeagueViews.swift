@@ -213,7 +213,7 @@ struct RivalBudgetsCard: View {
         Card(title: "Konkurrenz-Budgets (geschätzt)", padding: 0) {
             if state.budgetAnchor == nil {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Kickbase zeigt fremde Kontostände nicht an. Nach einem Liga-Reset starten alle mit demselben Budget – setze dann den Anker, ab da rechnet Kickpilot mit: Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + übrige Prämien (von deinem Konto auf die Punkte der anderen hochgerechnet).")
+                    Text("Kickbase zeigt fremde Kontostände nicht an. Nach einem Liga-Reset starten alle mit demselben Budget – setze dann den Anker, ab da rechnet Kickpilot mit: Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + Spieltagsprämien (Sieg, 500/1.000/1.500/2.000 Punkte, bester Spieler 200+, MVP, Tormaschine) + Transferprämien (Gewinn ab 3 Mio., 50 Transfers), für jeden aus seinen eigenen Daten.")
                         .font(.callout).foregroundStyle(.secondary)
                     Button("Reset-Anker jetzt setzen …") { confirmAnchor = true }
                 }
@@ -230,13 +230,18 @@ struct RivalBudgetsCard: View {
                     TableColumn("Max. Gebot") { r in Text(Fmt.eur(r.maxBid)).monospacedDigit() }
                     TableColumn("Käufe") { r in Text(Fmt.eur(r.bought)).monospacedDigit() }
                     TableColumn("Verkäufe") { r in Text(Fmt.eur(r.sold)).monospacedDigit() }
-                    TableColumn("Prämien") { r in Text(Fmt.eur(r.bonus)).monospacedDigit() }
+                    TableColumn("Prämien") { r in
+                        Text(Fmt.eur(r.bonus)).monospacedDigit()
+                            .help("Tagesbonus \(Fmt.eur(r.daily)) · Spieltag \(Fmt.eur(r.matchdayBonus)) · Transfer \(Fmt.eur(r.transferBonus))")
+                    }
+                    TableColumn("Spieltag + Transfer") { r in Text(Fmt.eur(r.matchdayBonus + r.transferBonus)).monospacedDigit() }
                 }
                 .scrollContentBackground(.hidden)
                 .fittedTableHeight(rows: state.rivalBudgets.count)
                 if let anchor = state.budgetAnchor {
                     HStack {
-                        Text("Anker \(anchor.at.formatted(date: .abbreviated, time: .shortened)) · Startbudget \(Fmt.eur(anchor.start))")
+                        Text("Anker \(anchor.at.formatted(date: .abbreviated, time: .shortened)) · Startbudget \(Fmt.eur(anchor.start))"
+                             + (state.rivalBudgets.first(where: \.isMe)?.deviation.map { " · Abweichung bei dir: \(Fmt.signedEur($0))" } ?? ""))
                         Spacer()
                         Button("Anker neu setzen …") { confirmAnchor = true }
                     }

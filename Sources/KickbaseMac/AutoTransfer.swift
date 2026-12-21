@@ -734,6 +734,8 @@ struct PlayerForm: Hashable, Sendable {
     let recent: [Double?]
     let starts: Int?
     let matchdays: Int?
+    /// `g` season goals (only /players/{id}).
+    let goals: Double?
 
     init(json j: JSONObject, playerId: String? = nil) {
         self.playerId = playerId ?? J.str(j["i"]) ?? ""
@@ -741,6 +743,7 @@ struct PlayerForm: Hashable, Sendable {
         recent = J.arr(j["ph"]).map { J.bool($0["hp"]) ? (J.dbl($0["p"]) ?? 0) : nil }
         starts = J.int(j["smc"])
         matchdays = J.int(j["smdc"])
+        goals = J.dbl(j["g"])
     }
 
     /// Share of this season's matchdays in the starting XI (nil if unknown).

@@ -266,6 +266,10 @@ def _budget_attrs(d: KickbaseData) -> dict[str, Any]:
                 "verkauft": round(r.sold),
                 "transfers": r.transfers,
                 "praemien": round(r.bonus),
+                "tagesbonus": round(r.daily),
+                "spieltagspraemien": round(r.matchday_bonus),
+                "transferpraemien": round(r.transfer_bonus),
+                "abweichung": round(r.deviation) if r.deviation is not None else None,
             }
             for r in d.rival_budgets
         ],
