@@ -52,6 +52,8 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   `ismc` Einsätze, `smdc` Spieltage bisher, `plpt` = "Ligainsider" (Quelle der Kickbase-Prognose); `sl`/`hnl` sind KEINE
   Startelf-Prognose (fast immer true). `/v4/base/predictions/teams/1` → `plpims` war am 29.11.2026 leer. `ph[0]` = aktueller
   Spieltag (geprüft: eigene `mdp` = Summe der `ph[0]` der Startelf).
+- Leistungsdaten `/v4/competitions/{cid}/players/{pid}/performance` → `it[]` Saisons (älteste zuerst) → `ph[]` Spiele mit `st`
+  5 Startelf / 3 eingewechselt / 4 Bank, `mdst` 2 beendet, `mp` Minuten (laut casudo/Kickbase-Insights, ungeprüft). Mac: Startelf letzte 5 in den Spielerdetails.
 - Tabelle: `cp` = Punkte, `cpl` = Platz (Swift nutzte früher fälschlich `cp`).
 - Vereinsnamen: `/v4/competitions/1/table` → `it[]` mit `tid`, `tn` (Kurzname, z. B. „M'gladbach“).
   Die Karte ordnet `tn` Kürzel + Vereinsfarben zu (`CLUBS` in `kickpilot-card.js`, keine Logos – Urheberrecht).

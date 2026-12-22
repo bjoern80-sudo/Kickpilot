@@ -373,6 +373,25 @@ final class AppState: ObservableObject {
         return (try? await api.offers(league: league.id, playerId: player.id)) ?? []
     }
 
+    func recentStarts(for player: Player) async -> (starts: Int, matches: Int)? {
+        guard let api, let league = currentLeague else { return nil }
+        return try? await api.recentStarts(competitionId: league.competitionId, playerId: player.id)
+    }
+
+    /// Why an own player may not be sold right now (minimum per position), nil = sellable.
+    func sellBlocker(_ p: Player) -> String? {
+        let minimum = AutoRules.minPerPosition[p.position] ?? 0
+        let count = squad.filter { $0.position == p.position }.count
+        return count <= minimum ? "Mindestbesetzung: nur noch \(count) Spieler dieser Position im Kader" : nil
+    }
+
+    /// REAL transaction: sells an own player to Kickbase for 100 % of the market value (after confirmation in the UI).
+    func sellToKickbase(_ p: Player) async -> String {
+        if let reason = sellBlocker(p) { return "– \(p.fullName): \(reason), nicht verkauft" }
+        let log = await executeSales([SaleProposal(player: p, expectedProceeds: p.marketValue, gainPct: 0, gainBasis: "")])
+        return log.joined(separator: "\n")
+    }
+
     func marketValueHistory(for player: Player) async -> [MVPoint] {
         guard let api, let league = currentLeague else { return [] }
         return (try? await api.marketValueHistory(league: league.id, playerId: player.id)) ?? []

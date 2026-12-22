@@ -213,6 +213,18 @@ actor KickbaseAPI {
         return Player(json: j)
     }
 
+    /// Starting-XI appearances in the last finished matches of the current season.
+    /// `/competitions/{cid}/players/{pid}/performance` → `it[]` seasons (oldest first) → `ph[]` matches with
+    /// `st` 5 = Startelf, 3 = eingewechselt, 4 = Bank and `mdst` 2 = finished (field meaning from casudo/Kickbase-Insights,
+    /// not yet checked against a real answer). Returns (starts, matches) or nil without data.
+    func recentStarts(competitionId: String, playerId: String, last: Int = 5) async throws -> (starts: Int, matches: Int)? {
+        let j = try await getObject("/v4/competitions/\(competitionId)/players/\(playerId)/performance")
+        guard let season = J.arr(j["it"]).last else { return nil }
+        let done = J.arr(season["ph"]).filter { J.int($0["mdst"]) == 2 }.suffix(last)
+        guard !done.isEmpty else { return nil }
+        return (done.filter { J.int($0["st"]) == 5 }.count, done.count)
+    }
+
     /// One page (25 entries) of a manager's transfers, newest first.
     /// Entries: {dt, pi, pn, tid, trp, tty} – tty 1 = buy, 2 = sale.
     func managerTransfers(league: String, userId: String, start: Int) async throws -> [ManagerTransferEntry] {
