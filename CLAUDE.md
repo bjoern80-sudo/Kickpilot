@@ -138,7 +138,7 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   wie die Vorschläge (Automatik-Schalter, Trockenlauf, frische Daten, Minus-Grenze, Tageslimit, Liga-/Kaderregeln),
   aber ohne Bestätigungsdialog – der Aufruf selbst ist die Bestätigung. Sensor `rival_squads` = Gegner-Kader.
 - Konkurrenz-Budgets (`budgets.py` ↔ `RivalBudgets.swift`, 1:1; Mac: Anker in UserDefaults `budgetAnchor.<liga>`, Karte in der Liga-Ansicht, neu bei jedem Aktualisieren). Anker beim Liga-Reset (Aktion `konkurrenz_budget_anker`, Store
-  `kickbase_budgets_<entry>`): gleiches Startbudget für alle + Punktestand je Manager. Schätzung 4x täglich (`BUDGET_TIMES`):
+  `kickbase_budgets_<entry>`): Startbudget + Teamwert je Manager beim Reset (gleiches Kapital: Start_i = Start + TW_ich − TW_i, Nutzer-Konto 22.12.2026: 99.123.773 + 876.227 = 100 Mio.; TW = Kader jetzt − Käufe seit Anker + Verkäufe seit Anker) + Punktestand je Manager. Schätzung 4x täglich (`BUDGET_TIMES`):
   Start + Verkäufe − Käufe seit Anker (`/managers/{uid}/transfer`, gesammelt, da nur 25 pro Seite) + 100.000 €/Tag Tagesbonus
   (Nutzer, 14.12.2026) + Prämien je Manager (21.12.2026): Spieltagssieg 1 Mio., `mdp` ≥ 500/1.000/1.500/2.000 →
   100k/250k/500k/1 Mio., bester Startelf-Spieler (`ph[0]` der `lp`-IDs) ≥ 200/300/400/500 → 100k–2 Mio., MVP (bester

@@ -112,9 +112,23 @@ class BudgetAnchor:
     start: float  # start budget of every manager
     points: dict[str, float]  # manager id → season points at the anchor
     transfers: dict[str, int] = field(default_factory=dict)  # manager id → season transfers at the anchor
+    # Manager id → team value right after the reset. Kickbase fills every new team up to the same
+    # capital (21.12.2026: 99.123.773 € team + 876.227 € extra = 100 Mio. + 50 Mio. budget), so the
+    # start budget differs: start + own team value − his team value.
+    team_values: dict[str, float] = field(default_factory=dict)
+
+    def start_of(self, manager_id: str, my_id: str) -> float:
+        tv = self.team_values
+        return self.start + tv[my_id] - tv[manager_id] if my_id in tv and manager_id in tv else self.start
 
     def to_dict(self) -> dict:
-        return {"at": self.at.isoformat(), "start": self.start, "points": self.points, "transfers": self.transfers}
+        return {
+            "at": self.at.isoformat(),
+            "start": self.start,
+            "points": self.points,
+            "transfers": self.transfers,
+            "team_values": self.team_values,
+        }
 
     @classmethod
     def from_dict(cls, d: dict) -> BudgetAnchor:
@@ -123,6 +137,7 @@ class BudgetAnchor:
             float(d["start"]),
             dict(d.get("points") or {}),
             {k: int(v) for k, v in (d.get("transfers") or {}).items()},
+            {k: float(v) for k, v in (d.get("team_values") or {}).items()},
         )
 
 
@@ -172,8 +187,9 @@ def estimate_budgets(
             tb += transfer_king(anchor.transfers[m.id], len(own))
         modelled = daily + md + tb
         is_me = m.id == my_id
-        bonus = my_budget - anchor.start - sold + bought if is_me else modelled
-        budget = anchor.start + sold - bought + bonus
+        start = anchor.start_of(m.id, my_id)
+        bonus = my_budget - start - sold + bought if is_me else modelled
+        budget = start + sold - bought + bonus
         out.append(
             RivalBudget(
                 manager_id=m.id,

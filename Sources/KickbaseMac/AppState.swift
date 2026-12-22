@@ -225,12 +225,14 @@ final class AppState: ObservableObject {
     func setBudgetAnchor() async {
         let now = Date(), season = RivalBudgets.seasonStart(now)
         if transferEntries.isEmpty { await loadTransfers(pages: 4) }
+        await loadAllManagerSquads()
         budgetAnchor = BudgetAnchor(
             at: now, start: budget,
             points: Dictionary(managers.map { ($0.id, $0.seasonPoints) }, uniquingKeysWith: { a, _ in a }),
             transfers: Dictionary(managers.map { m in
                 (m.id, (transferEntries[m.id] ?? []).filter { $0.date >= season && $0.date < now }.count)
-            }, uniquingKeysWith: { a, _ in a })
+            }, uniquingKeysWith: { a, _ in a }),
+            teamValues: managerSquads.mapValues { $0.reduce(0) { $0 + $1.marketValue } }
         )
         UserDefaults.standard.set(try? JSONEncoder().encode(budgetAnchor), forKey: anchorKey)
         UserDefaults.standard.removeObject(forKey: recordsKey)
