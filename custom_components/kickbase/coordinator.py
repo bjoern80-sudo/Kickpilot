@@ -339,6 +339,7 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
         budget, managers = await asyncio.gather(self.api.budget(league), self.api.ranking(league))
         at = at or dt_util.utcnow()
         season = season_start(at)
+        team_values = await self._reset_team_values(league, managers, at)
         self._anchor = BudgetAnchor(
             at=at,
             start=budget if start is None else start,
@@ -347,9 +348,38 @@ class KickbaseCoordinator(DataUpdateCoordinator[KickbaseData]):
             transfers={
                 m.id: sum(1 for e in self._entries.get(m.id, []) if season <= e.date < at) for m in managers
             },
+            team_values=team_values,
         )
         self._budget_entries, self._budget_days, self._records, self._goal_base = {}, {}, {}, {}
         await self.async_refresh_budgets()
+
+    async def _reset_team_values(self, league: str, managers: list[Manager], at: datetime) -> dict[str, float]:
+        """Team value of every manager at the reset: squad now (fresh, also refreshes the rival squads)
+        minus players bought since `at` plus sales since `at` (market values change only at 22:00)."""
+
+        async def one(uid: str) -> tuple[str, list[Player], list[ManagerTransferEntry]] | None:
+            try:
+                squad, entries = await asyncio.gather(
+                    self.api.manager_squad(league, uid), self.api.manager_transfers(league, uid, 0)
+                )
+            except KickbaseError as err:
+                _LOGGER.warning("Kickbase: Kader von %s für den Anker nicht geladen: %s", uid, err)
+                return None
+            return uid, squad, [e for e in entries if e.date >= at]
+
+        out: dict[str, float] = {}
+        my_id = self.api.user_id
+        for res in await asyncio.gather(*(one(m.id) for m in managers)):
+            if res is None:
+                continue
+            uid, squad, since = res
+            bought = {e.player_id for e in since if e.is_buy}
+            out[uid] = sum(p.market_value for p in squad if p.id not in bought) + sum(
+                e.price for e in since if not e.is_buy
+            )
+            if uid != my_id:
+                self._rival_squads[uid] = squad
+        return out
 
     async def async_refresh_budgets(self) -> list[RivalBudget]:
         """Load transfers since the anchor for every manager and re-estimate the budgets."""

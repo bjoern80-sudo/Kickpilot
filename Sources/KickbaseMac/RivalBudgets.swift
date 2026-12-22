@@ -14,6 +14,14 @@ struct BudgetAnchor: Codable, Equatable {
     let points: [String: Double]  // manager id → season points at the anchor
     /// Manager id → season transfers at the anchor (nil for anchors set before 21.12.2026).
     var transfers: [String: Int]? = nil
+    /// Manager id → team value right after the reset. Kickbase fills every new team up to the same capital
+    /// (21.12.2026: 99.123.773 € team + 876.227 € extra = 100 Mio. + 50 Mio.), so start budgets differ.
+    var teamValues: [String: Double]? = nil
+
+    func start(of managerId: String, myId: String) -> Double {
+        guard let tv = teamValues, let mine = tv[myId], let his = tv[managerId] else { return start }
+        return start + mine - his
+    }
 }
 
 /// A finished matchday after the anchor, recorded from the ranking (`mdp`, `lp`).
@@ -130,8 +138,9 @@ enum RivalBudgets {
             if let before = anchor.transfers?[m.id] { tb += transferKingBonus(atAnchor: before, sinceAnchor: own.count) }
             let modelled = daily + md + tb
             let isMe = m.id == myId
-            let bonus = isMe ? myBudget - anchor.start - sold + bought : modelled
-            let budget = anchor.start + sold - bought + bonus
+            let start = anchor.start(of: m.id, myId: myId)
+            let bonus = isMe ? myBudget - start - sold + bought : modelled
+            let budget = start + sold - bought + bonus
             return RivalBudget(
                 id: m.id, name: m.name, placement: m.placement, budget: budget, bonus: bonus,
                 daily: daily, matchdayBonus: md, transferBonus: tb,
