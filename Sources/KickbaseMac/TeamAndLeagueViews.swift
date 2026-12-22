@@ -6,6 +6,7 @@ struct TeamView: View {
     @State private var sortOrder = [KeyPathComparator(\Player.marketValue, order: .reverse)]
     @State private var detailPlayer: Player? = nil
     @State private var sellAlert: InjuryAlert? = nil
+    @State private var sellPlayer: Player? = nil
     @State private var sellResult: String? = nil
 
     private var teamValue: Double { state.squad.reduce(0.0) { $0 + $1.marketValue } }
@@ -41,7 +42,8 @@ struct TeamView: View {
                 }
                 .frame(width: 340)
                 Card(title: "Kader", detail: "\(state.squad.count) / \(AutoRules.maxSquadSize) Spieler", padding: 0) {
-                    PlayerTable(players: state.squadWithPurchase, sortOrder: $sortOrder) { detailPlayer = $0 }
+                    PlayerTable(players: state.squadWithPurchase, sortOrder: $sortOrder,
+                                onSell: { sellPlayer = $0 }) { detailPlayer = $0 }
                         .scrollContentBackground(.hidden)
                         .fittedTableHeight(rows: state.squad.count, max: 560)
                         .task(id: state.squad.map(\.id)) {
@@ -52,7 +54,28 @@ struct TeamView: View {
             }
         }
         .sheet(item: $detailPlayer) { p in
-            PlayerDetailView(player: p).environmentObject(state)
+            PlayerDetailView(player: p, onSell: state.squad.contains { $0.id == p.id } ? {
+                detailPlayer = nil
+                // Let the sheet close before the dialog opens.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { sellPlayer = p }
+            } : nil).environmentObject(state)
+        }
+        .confirmationDialog(
+            sellPlayer.map { "\($0.fullName) an Kickbase verkaufen?" } ?? "",
+            isPresented: Binding(get: { sellPlayer != nil }, set: { if !$0 { sellPlayer = nil } }),
+            presenting: sellPlayer
+        ) { p in
+            if state.sellBlocker(p) != nil {
+                Button("OK", role: .cancel) {}
+            } else {
+                Button("Für ca. \(Fmt.eur(p.marketValue)) verkaufen", role: .destructive) {
+                    Task { sellResult = await state.sellToKickbase(p) }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            }
+        } message: { p in
+            Text(state.sellBlocker(p).map { "Nicht möglich – \($0)." }
+                 ?? "Echte Transaktion: Der Spieler wird gelistet und sofort an Kickbase verkauft (100 % des Marktwerts, Stand des letzten 22-Uhr-Updates). Das lässt sich nicht rückgängig machen.")
         }
         .confirmationDialog(
             sellAlert.map { "\($0.player.fullName) an Kickbase verkaufen?" } ?? "",
@@ -286,7 +309,9 @@ struct PlayerDetailView: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     let player: Player
+    var onSell: (() -> Void)? = nil
     @State private var history: [MVPoint] = []
+    @State private var starts: (starts: Int, matches: Int)? = nil
     @State private var loading = true
 
     var body: some View {
@@ -308,6 +333,9 @@ struct PlayerDetailView: View {
                     }
                 }
                 Spacer()
+                if let onSell {
+                    Button("An Kickbase verkaufen …", role: .destructive) { onSell() }
+                }
                 Button("Schließen") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
@@ -318,6 +346,8 @@ struct PlayerDetailView: View {
                          color: player.trend24h > 0 ? .gain : (player.trend24h < 0 ? .loss : nil))
                 StatCard(title: "Punkte", value: Fmt.int(player.totalPoints))
                 StatCard(title: "Ø Punkte", value: Fmt.int(player.averagePoints))
+                StatCard(title: "Startelf (letzte \(starts?.matches ?? 5))",
+                         value: loading ? "…" : starts.map { "\($0.starts) / \($0.matches)" } ?? "–")
             }
 
             Text("Marktwert der letzten 12 Monate").font(.headline)
@@ -350,7 +380,10 @@ struct PlayerDetailView: View {
         .padding(24)
         .frame(width: 640)
         .task {
-            history = await state.marketValueHistory(for: player)
+            async let h = state.marketValueHistory(for: player)
+            async let s = state.recentStarts(for: player)
+            history = await h
+            starts = await s
             loading = false
         }
     }

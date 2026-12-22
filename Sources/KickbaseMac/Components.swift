@@ -147,6 +147,7 @@ struct PlayerTable: View {
     @EnvironmentObject var state: AppState
     let players: [Player]
     @Binding var sortOrder: [KeyPathComparator<Player>]
+    var onSell: ((Player) -> Void)? = nil
     var onOpen: (Player) -> Void
     @State private var selection: Player.ID? = nil
 
@@ -200,6 +201,10 @@ struct PlayerTable: View {
         .contextMenu(forSelectionType: Player.ID.self) { ids in
             if let p = player(for: ids) {
                 Button("Details anzeigen") { onOpen(p) }
+                if let onSell {
+                    Divider()
+                    Button("An Kickbase verkaufen …") { onSell(p) }
+                }
             }
         } primaryAction: { ids in
             if let p = player(for: ids) { onOpen(p) }

@@ -264,12 +264,12 @@ Eigene Automationen brauchst du nicht. Nachrichten und Bestätigungen erledigt d
 
 Kickpilot gibt es auch als native macOS-App. Sie eignet sich für die ausführliche Analyse am Schreibtisch:
 
-- **Mein Team:** Budget, Teamwert, 24-h-Marktwertänderung, sortierbare Kadertabelle
+- **Mein Team:** Budget, Teamwert, 24-h-Marktwertänderung, sortierbare Kadertabelle, Spieler per Rechtsklick (oder in den Details) direkt an Kickbase verkaufen – immer mit Bestätigung, nie unter die Mindestbesetzung
 - **Transfermarkt:** Filter, Suche, Punkte pro Mio. €, Ablaufzeiten, Gebote abgeben und zurückziehen
 - **Liga und Kader-Analyse:** alle Kader im Vergleich, Details pro Manager mit Kaufpreis und Gewinn seit Kauf je Spieler, geschätzte Konkurrenz-Budgets seit dem letzten Reset
 - **Transfers:** Käufe, Verkäufe und Gewinne aller Manager, Aufpreis gegenüber dem Marktwert am Kauftag
 - **Automatik:** dieselben Vorschläge wie in Home Assistant (auch *Prämien in Reichweite*), mit Backtest über 120 Tage
-- **Spielerdetails:** Marktwertverlauf der letzten 12 Monate
+- **Spielerdetails:** Marktwertverlauf der letzten 12 Monate, Startelf-Einsätze in den letzten 5 Spielen
 
 **Voraussetzungen:** macOS 13 (Ventura) oder neuer, Swift 5.9 oder neuer
 (`xcode-select --install` installiert die Command Line Tools).
