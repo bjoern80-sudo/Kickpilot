@@ -25,6 +25,13 @@ from .models import Manager, ManagerTransferEntry
 from .planner import AutoRules, point_bonus, transfer_bonus
 
 DAILY_BONUS = 100_000.0  # € per day for opening the app (user, 14.12.2026)
+DAILY_RAMP = 10  # after a reset: day 1 10.000 €, day 2 20.000 € … from day 10 100.000 € (user, 23.12.2026)
+
+
+def daily_bonus_total(days: int) -> float:
+    """Login bonus summed over `days` days since the reset, with the ramp-up."""
+    ramp = min(days, DAILY_RAMP)
+    return DAILY_BONUS / DAILY_RAMP * ramp * (ramp + 1) / 2 + DAILY_BONUS * max(days - DAILY_RAMP, 0)
 MATCHDAY_WIN = 1_000_000.0
 MVP_BONUS = 1_000_000.0
 GOAL_MACHINE = 250_000.0
@@ -175,7 +182,7 @@ def estimate_budgets(
     records: list[MatchdayRecord] | None = None,
 ) -> list[RivalBudget]:
     """`entries`: transfers per manager id; only those after the anchor count."""
-    daily = DAILY_BONUS * days
+    daily = daily_bonus_total(days)
     out = []
     for m in managers:
         own = [e for e in entries.get(m.id, []) if e.date >= anchor.at]

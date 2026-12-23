@@ -124,7 +124,7 @@ const INFO = {
     "🚑 zeigt verletzte oder gesperrte Spieler in der Startelf der Konkurrenz.",
   rival_budgets:
     "Kickbase zeigt fremde Kontostände nicht an. Geschätzt ab dem letzten Reset (alle starten mit demselben " +
-    "Budget): Startbudget + Verkäufe − Käufe + 100.000 € Tagesbonus pro Tag + " +
+    "Budget): Startbudget + Verkäufe − Käufe + Tagesbonus (ab Reset 10.000 €, täglich +10.000 €, ab Tag 10 100.000 €) + " +
     "Spieltagsprämien (Sieg, 500/1.000/1.500/2.000 Punkte, bester Spieler 200+, MVP, Tormaschine) + Transferprämien " +
     "(Gewinn ab 3 Mio., 50 Transfers), für jeden aus seinen eigenen Daten. „Abweichung“ bei dir = echtes " +
     "Konto minus Schätzung. Max. Gebot = Budget + 30 % Teamwert (Minus-Grenze). " +
