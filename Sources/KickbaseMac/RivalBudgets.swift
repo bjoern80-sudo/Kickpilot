@@ -54,6 +54,13 @@ struct RivalBudget: Identifiable {
 
 enum RivalBudgets {
     static let dailyBonus = 100_000.0  // € per day for opening the app (user, 14.12.2026)
+    static let dailyRamp = 10  // after a reset: day 1 10.000 €, day 2 20.000 € … from day 10 100.000 € (user, 23.12.2026)
+
+    /// Login bonus summed over `days` days since the reset, with the ramp-up.
+    static func dailyBonusTotal(_ days: Int) -> Double {
+        let ramp = Double(min(days, dailyRamp))
+        return dailyBonus / Double(dailyRamp) * ramp * (ramp + 1) / 2 + dailyBonus * Double(max(days - dailyRamp, 0))
+    }
     static let matchdayWin = 1_000_000.0
     static let mvpBonus = 1_000_000.0
     static let goalMachine = 250_000.0
@@ -128,7 +135,7 @@ enum RivalBudgets {
         days: Int,
         records: [MatchdayRecord] = []
     ) -> [RivalBudget] {
-        let daily = dailyBonus * Double(days)
+        let daily = dailyBonusTotal(days)
         return managers.map { m in
             let own = (entries[m.id] ?? []).filter { $0.date >= anchor.at }
             let bought = own.filter(\.isBuy).reduce(0) { $0 + $1.price }

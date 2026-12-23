@@ -224,7 +224,7 @@ wie die Vorschläge (Nachricht, Logbuch, Event `kickbase_ausgefuehrt`). Alle geb
 Kapital: Kickbase füllt jedes neue Team mit Budget auf denselben Gesamtwert auf (z. B. 99,1 Mio. € Teamwert +
 0,9 Mio. € = 100 Mio. €, dazu 50 Mio. €). Der Anker merkt sich deshalb den Teamwert jedes Managers direkt nach dem Reset
 (Startbudget = dein Startbudget + dein Teamwert − sein Teamwert). Ab diesem Anker schätzt die Integration täglich um 06:00, 12:00, 18:00 und 22:30 Uhr für jeden
-Manager: Startbudget + Verkäufe − Käufe seit dem Reset + 100.000 € Tagesbonus pro Tag (Annahme: jeder öffnet die App
+Manager: Startbudget + Verkäufe − Käufe seit dem Reset + Tagesbonus (nach dem Reset 10.000 € am 1. Tag, je Tag 10.000 € mehr, ab Tag 10 100.000 € täglich; Annahme: jeder öffnet die App
 täglich) + Prämien, für jeden aus seinen eigenen Daten: Spieltagssieg (1 Mio. €), Spieltagspunkte ab 500 / 1.000 / 1.500 /
 2.000 (100.000 / 250.000 / 500.000 € / 1 Mio. €), bester Spieler seiner Startelf ab 200 / 300 / 400 / 500 Punkten (100.000 /
 500.000 € / 1 Mio. / 2 Mio. €), MVP (bester Spieler aller Startelfen der Liga, 1 Mio. €), Tormaschine (meiste Tore der
