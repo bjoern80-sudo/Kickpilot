@@ -97,7 +97,9 @@ const INFO = {
     "(4 von 5 Tagen) oder Trendumkehr, noch unter dem letzten Hochpunkt und erwarteter Gewinn nach 3 Tagen " +
     "mindestens 5 % bzw. 100.000 €. Kickbase aktualisiert die Marktwerte täglich um 22:00 Uhr – die Prüfung danach " +
     "sieht schon die neuen Werte. Gebot = Marktwert bei Ablauf (endet das Angebot nach 22 Uhr, mit dem erwarteten Update) + Aufpreis, mit dem " +
-    "du 80 % der Konkurrenzkäufe der letzten 21 Tage geschlagen hättest, + 1 Prozentpunkt.\n\n" +
+    "du 80 % der Konkurrenzkäufe der letzten 21 Tage geschlagen hättest, + 1 Prozentpunkt. Dazu kommen Wertkäufe: " +
+    "günstige Steiger unter 2 Mio. € (mindestens +5 % seit dem letzten Update, nach 3 Tagen ≥ 5 % über dem Gebot), " +
+    "nur zum Weiterverkauf, Gebot Marktwert + 10 %.\n\n" +
     "Halbautomatisch: Vorschläge kommen aufs Handy, geboten wird erst nach deiner Bestätigung.\n" +
     "Vollautomatisch: Gebote werden ohne Rückfrage abgegeben, begrenzt durch Anzahl und Tagessumme aus den Einstellungen.",
   lineup:

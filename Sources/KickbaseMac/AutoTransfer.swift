@@ -72,6 +72,10 @@ enum AutoRules {
     static let minProfitPct = 5.0
     /// … and never less than this absolute floor.
     static let minProfit = 100_000.0
+    /// Value buy (user, 24.12.2026): cheap risers bought only to sell later with profit.
+    static let valueBuyMaxMV = 2_000_000.0
+    static let valueBuyMinRisePct = 5.0
+    static let valueBuyBidPct = 10.0
     /// Trend reversal: the bottom lies within the last this many days …
     static let reversalWindow = 6
     /// … has been followed by at least this many rising days in a row …
@@ -258,12 +262,14 @@ enum TrendPattern: String, Hashable {
     case steadyRise = "stabiler Anstieg"
     /// Fell to a bottom and is rising again since.
     case reversal = "Trendumkehr"
+    case valueBuy = "Wertkauf"
     case none = "kein Muster"
 
     var short: String {
         switch self {
         case .steadyRise: return "Anstieg"
         case .reversal: return "Umkehr"
+        case .valueBuy: return "Wert"
         case .none: return "–"
         }
     }
@@ -286,6 +292,12 @@ struct TrendEvaluation: Hashable {
     let peakDate: Date?
     /// Expected value after `holdDays`, capped at the previous peak.
     let expectedSale: Double
+
+    func with(pattern: TrendPattern, expectedSale: Double) -> TrendEvaluation {
+        TrendEvaluation(pattern: pattern, trough: trough, dropBeforeTroughPct: dropBeforeTroughPct, current: current,
+                        dailyGain: dailyGain, momentumPct: momentumPct, risingDays: risingDays, peak: peak,
+                        peakDate: peakDate, expectedSale: expectedSale)
+    }
 
     var headroomPct: Double? {
         guard let peak, current > 0 else { return nil }
@@ -381,6 +393,23 @@ enum BidCheck {
             return .skip("Gewinn bis Hochpunkt zu klein (\(Fmt.signedEur(profit)))")
         }
         return .ok(profit: profit)
+    }
+}
+
+/// Value buy: MV < 2 Mio., ≥ 5 % up since the last update, value after `holdDays` (last gain
+/// continued) ≥ bid + 5 %. Points do not matter. Same as value_check in planner.py.
+enum ValueBuy {
+    static func bid(_ p: Player) -> Double {
+        roundBid(max(p.marketValue * (1 + AutoRules.valueBuyBidPct / 100), p.effectivePrice))
+    }
+
+    static func check(_ h: [MVPoint], bid: Double, isFit: Bool) -> (expectedSale: Double, profit: Double)? {
+        guard isFit, h.count >= 2, h[h.count - 2].value > 0 else { return nil }
+        let cur = h[h.count - 1].value, prev = h[h.count - 2].value
+        guard cur < AutoRules.valueBuyMaxMV, (cur / prev - 1) * 100 >= AutoRules.valueBuyMinRisePct else { return nil }
+        let expected = cur + (cur - prev) * AutoRules.holdDays
+        let profit = expected - bid
+        return profit >= bid * AutoRules.minProfitPct / 100 ? (expected, profit) : nil
     }
 }
 
@@ -555,7 +584,7 @@ enum AutoPlanner {
         plan.backtest = BacktestResult.run(histories: Array(history.values), premiums: premiums)
 
         // Evaluate every market player (not my own listings); best expected profit first.
-        var trends: [(Player, TrendEvaluation)] = []
+        var trends: [(Player, TrendEvaluation, [MVPoint])] = []
         for p in market where p.sellerUserId != myUserId && p.marketValue > 0 {
             let h = historyWithCurrent(history[p.id] ?? [], current: p.marketValue, now: now)
             guard let t = TrendEvaluation.evaluate(h) else {
@@ -563,12 +592,17 @@ enum AutoPlanner {
                 continue
             }
             plan.dailyGain[p.id] = t.dailyGain
-            trends.append((p, t))
+            trends.append((p, t, h))
         }
-        let evaluated: [(Player, TrendEvaluation, Double, BidCheck)] = trends.map { p, t in
+        let evaluated: [(Player, TrendEvaluation, Double, BidCheck)] = trends.map { p, t, h in
             // Odd amount just above a round number beats "round" bids of others.
             let bid = plan.recommendedBid(for: p)
-            return (p, t, bid, BidCheck.check(t, bid: bid, isFit: p.isFit))
+            let check = BidCheck.check(t, bid: bid, isFit: p.isFit)
+            // shortcut: value buys are not in the backtest yet, add them if the rule stays.
+            if case .skip = check, let v = ValueBuy.check(h, bid: ValueBuy.bid(p), isFit: p.isFit) {
+                return (p, t.with(pattern: .valueBuy, expectedSale: v.expectedSale), ValueBuy.bid(p), .ok(profit: v.profit))
+            }
+            return (p, t, bid, check)
         }
         .sorted { a, b in
             func profit(_ c: BidCheck) -> Double { if case .ok(let x) = c { return x } else { return -.infinity } }

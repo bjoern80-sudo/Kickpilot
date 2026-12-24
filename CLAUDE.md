@@ -98,6 +98,9 @@ Bundesliga-Fantasy-Spiel Kickbase. Die API-Logik stammt aus behretv/kickbase-mcp
   aktuellen Steigphase. Heutiger MW wird nur angehängt, wenn er sich geändert hat (Update täglich 22:00). Backtest über 120 Tage in der Ansicht.
   Einzige Budgetgrenze für Kauf- und Verstärkungsvorschläge ist die Minus-Grenze (−30 % Teamwert); einen
   „Gebotsrahmen bis Freitag“ gibt es nicht mehr (vom Nutzer am 30.11.2026 entfernt). Freitags gleicht der Verkaufsvorschlag aus.
+  Wertkauf (`value_check`/`ValueBuy`, Nutzer 24.12.2026): wenn die Regel oben nicht greift, aber MW < 2 Mio., fit, letzter
+  Update-Schritt ≥ +5 %, MW nach 3 Tagen (letzter Schritt fortgeschrieben) − Gebot ≥ 5 % des Gebots → Vorschlag mit Muster
+  „Wertkauf“, Gebot = MW + 10 %; Punkte egal, nicht im Backtest.
   Kaufvorschlag erst am Ablauftag des Angebots (`exs`, gleicher Kalendertag Europe/Berlin) – dann ist
   sicherer, ob der Marktwert wie geschätzt steigt.
 - Verkauf an Kickbase bringt immer 100 % des Marktwerts (vom Nutzer bestätigt).
