@@ -6,7 +6,7 @@ Keep the rules in sync with AutoTransfer.swift when they change.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 import hashlib
 import math
@@ -37,6 +37,10 @@ class AutoRules:
     min_rising_days = 4
     min_profit_pct = 5.0
     min_profit = 100_000.0
+    # Value buy (user, 24.12.2026): cheap risers bought only to sell later with profit.
+    value_buy_max_mv = 2_000_000.0
+    value_buy_min_rise_pct = 5.0
+    value_buy_bid_pct = 10.0
     reversal_window = 6
     reversal_min_rises = 2
     reversal_min_drop_pct = 5.0
@@ -302,6 +306,7 @@ def expected_market_value(p: Player, daily_gain: float, now: datetime) -> float:
 STEADY_RISE = "stabiler Anstieg"
 REVERSAL = "Trendumkehr"
 NO_PATTERN = "kein Muster"
+VALUE_BUY = "Wertkauf"
 
 
 @dataclass(frozen=True)
@@ -422,6 +427,23 @@ def bid_check(t: TrendEvaluation, bid: float, is_fit: bool) -> tuple[bool, float
     if profit < required:
         return False, f"Gewinn bis Hochpunkt zu klein ({fmt_signed_eur(profit)})"
     return True, profit
+
+
+def value_bid(p: Player) -> float:
+    return round_bid(max(p.market_value * (1 + AutoRules.value_buy_bid_pct / 100), p.effective_price))
+
+
+def value_check(h: list[MVPoint], bid: float, is_fit: bool) -> tuple[float, float] | None:
+    """Value buy: MV < 2 Mio., ≥ 5 % up since the last update, value after `hold_days` (last gain
+    continued) ≥ bid + 5 %. Points do not matter. Returns (expected sale, profit) or None."""
+    if not is_fit or len(h) < 2 or h[-2].value <= 0:
+        return None
+    cur, prev = h[-1].value, h[-2].value
+    if cur >= AutoRules.value_buy_max_mv or (cur / prev - 1) * 100 < AutoRules.value_buy_min_rise_pct:
+        return None
+    expected = cur + (cur - prev) * AutoRules.hold_days
+    profit = expected - bid
+    return (expected, profit) if profit >= bid * AutoRules.min_profit_pct / 100 else None
 
 
 # ---- backtest ----------------------------------------------------------------
@@ -618,7 +640,13 @@ def make_plan(
             continue
         plan.daily_gain[p.id] = t.daily_gain
         bid = plan.recommended_bid(p)
-        evaluated.append((p, t, bid, bid_check(t, bid, p.is_fit)))
+        check = bid_check(t, bid, p.is_fit)
+        # shortcut: value buys are not in the backtest yet, add them if the rule stays.
+        if not check[0] and (v := value_check(h, value_bid(p), p.is_fit)):
+            bid = value_bid(p)
+            t = replace(t, pattern=VALUE_BUY, expected_sale=v[0])
+            check = (True, v[1])
+        evaluated.append((p, t, bid, check))
     evaluated.sort(key=lambda e: e[3][1] if e[3][0] else -math.inf, reverse=True)
 
     open_bid_ids = {p.id for p in pending}

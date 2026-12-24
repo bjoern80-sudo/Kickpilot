@@ -84,6 +84,13 @@ Manager deiner Liga in den letzten 21 Tagen über dem Marktwert gezahlt haben, u
 dieser Käufe geschlagen hättest, plus 1 Prozentpunkt. Gerechnet wird gegen den Marktwert bei Ablauf: Endet ein
 Angebot nach dem Marktwert-Update um 22 Uhr, schätzt Kickpilot den neuen Wert aus dem Trend.
 Fremde Gebote sind bei Kickbase nicht sichtbar – die angezeigte Gebotsanzahl zählt nur deine eigenen.
+
+**Wertkauf:** Zusätzlich schlägt Kickpilot günstige Steiger nur zum späteren Verkauf mit Gewinn vor, Punkte spielen
+keine Rolle: Marktwert unter 2 Mio. €, fit, seit dem letzten Update um mindestens 5 % gestiegen, und der Marktwert nach
+3 Tagen (letzter Anstieg fortgeschrieben) liegt mindestens 5 % über dem Gebot. Kein Mindestverlauf, kein Hochpunkt, keine
+100.000-€-Untergrenze. Gebot = Marktwert + 10 %. Auch hier gilt: Angebot läuft heute ab. Im Backtest ist der Wertkauf
+noch nicht enthalten.
+
 Der Backtest nutzt für jeden Tag nur den Aufpreis, der an diesem Tag schon bekannt war.
 
 ### Ligaregeln

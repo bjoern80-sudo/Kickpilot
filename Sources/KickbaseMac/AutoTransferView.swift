@@ -136,7 +136,7 @@ struct AutoTransferView: View {
     private func buySection(_ plan: AutoPlan) -> some View {
         Card(title: "Gebotsvorschläge",
              detail: plan.buys.isEmpty ? nil : "\(plan.buys.count)",
-             info: "Spieler mit stabilem Anstieg (4 von 5 Tagen) oder Trendumkehr nach einem Boden, noch unter dem letzten Hochpunkt, mit erwartetem Gewinn nach \(Int(AutoRules.holdDays)) Tagen von mindestens \(Fmt.eur(AutoRules.minProfit)) bzw. \(Int(AutoRules.minProfitPct)) %. Gebot = Marktwert bei Ablauf (Angebote nach 22 Uhr mit dem erwarteten Update) + Konkurrenz-Aufpreis \(Fmt.pct(plan.competitorPct, signed: true)) (\(plan.premiumBasis)) + \(Int(AutoRules.bidMarginPct)) Pp. Vorschläge erscheinen erst am Ablauftag des Angebots.") {
+             info: "Spieler mit stabilem Anstieg (4 von 5 Tagen) oder Trendumkehr nach einem Boden, noch unter dem letzten Hochpunkt, mit erwartetem Gewinn nach \(Int(AutoRules.holdDays)) Tagen von mindestens \(Fmt.eur(AutoRules.minProfit)) bzw. \(Int(AutoRules.minProfitPct)) %. Gebot = Marktwert bei Ablauf (Angebote nach 22 Uhr mit dem erwarteten Update) + Konkurrenz-Aufpreis \(Fmt.pct(plan.competitorPct, signed: true)) (\(plan.premiumBasis)) + \(Int(AutoRules.bidMarginPct)) Pp. Dazu Wertkäufe: günstige Steiger unter 2 Mio. € (mindestens +5 % seit dem letzten Update, nach \(Int(AutoRules.holdDays)) Tagen mindestens 5 % über dem Gebot), nur zum Weiterverkauf, Gebot Marktwert + 10 %. Vorschläge erscheinen erst am Ablauftag des Angebots.") {
                 Button("Ausgewählte Gebote abgeben …") { confirmBuys = true }
                     .buttonStyle(.borderedProminent)
                     .disabled(chosenBuys.isEmpty || executing)
