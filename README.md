@@ -288,6 +288,9 @@ cd Kickpilot
 open Kickpilot.app
 ```
 
+Die Versionsnummer (1.x, unter „Über Kickpilot“) zählt mit jedem Commit hoch; dafür braucht
+`build.sh` die volle Git-Historie (nicht mit `--depth` klonen).
+
 Danach kannst du `Kickpilot.app` in den Ordner „Programme“ ziehen. Das Passwort liegt im
 macOS-Schlüsselbund, wenn du „merken“ aktivierst.
 
